@@ -133,7 +133,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PanelDel
             ("doc.text.magnifyingglass", "Compare two files or two folders, and merge them (⇧F3)", #selector(compareFiles)),
             ("arrow.triangle.2.circlepath", "Synchronise the two folders (⇧⌘S)", #selector(synchroniseFolders)),
             ("network", "Connect to an SFTP server (⌘K)", #selector(connectToServer)),
-            ("puzzlepiece.extension", "Plugins: cloud storage, databases and more (⌘P)", #selector(showPlugins)),
+            ("puzzlepiece.extension", "Plugins: databases and more (⌘P)", #selector(showPlugins)),
             ("arrow.left.arrow.right", "Swap panels (⌘U)", #selector(swapPanels)),
             ("equal.square", "Match: the other panel shows this panel's folder (⌘=)", #selector(targetEqualsSource)),
             ("eye", "Show hidden files (⇧⌘.)", #selector(toggleHidden)),
@@ -430,7 +430,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PanelDel
             title: "Restart McCommander as administrator?",
             message: "macOS asks for an administrator's password. McCommander then runs as root: it can read, change "
                 + "and delete every file on this Mac, system files included, and so can the commands and plugins you "
-                + "start from it.\n\nIt uses root's own settings, so your hotlist, cloud accounts and SSH keys are "
+                + "start from it.\n\nIt uses root's own settings, so your hotlist and SSH keys are "
                 + "not there. Quit it when you are done.",
             okTitle: "Restart", destructive: true) else { return }
         func quote(_ text: String) -> String { "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'" }

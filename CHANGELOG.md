@@ -8,9 +8,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Added
 - Terminal in a panel (⌃T): a real terminal in the panel opposite the active one, started in the active
   panel's folder. ⌃⇧T detaches it into a window of its own, with the shell still running.
+- Drive bar: Google Drive, OneDrive, Dropbox and iCloud Drive show next to the disks when their own app is
+  installed and signed in. Nothing to set up.
 
 ### Changed
 - README: screenshots, and step-by-step instructions to build the app from source.
+
+### Removed
+- The Cloud Storage plugin and its use of rclone. Signing in to Google Drive through rclone's shared Google
+  app is often refused ("rate limit exceeded"). Cloud accounts now show in the drive bar through the
+  service's own app.
 
 ### Fixed
 - Multi-rename: the label "start" of the counter was cut off.

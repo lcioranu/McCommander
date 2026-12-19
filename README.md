@@ -59,7 +59,6 @@ certificate it signs with that instead; `docs/RELEASING.md` describes signing, n
 
 Optional tools, found on the `PATH` when they are installed:
 
-- `rclone` for the Cloud Storage plugin (Google Drive, OneDrive, Dropbox and others): `brew install rclone`
 - `psql` for PostgreSQL in the Databases plugin: `brew install libpq`
 
 ## Using it
@@ -120,9 +119,10 @@ System Settings › Keyboard. Help › Keyboard Shortcuts lists all keys.
 - **Customise** (⌘,): change the shortcut of any menu command, and choose and order the toolbar buttons.
   Function keys that the main window handles itself (F2 … F9) keep working next to a new shortcut.
 
-- **Plugins** (⌘P): Cloud Storage (Google Drive, OneDrive and others through rclone) and Databases (SQLite and
-  PostgreSQL tables as CSV files) come with the app. `docs/PLUGINS.md` explains how to set them up and how to
-  write your own in any language.
+- **Cloud folders in the drive bar**: when the Google Drive, OneDrive or Dropbox app is installed and signed
+  in, or iCloud Drive is on, the account shows as a button next to the disks. Nothing to set up.
+- **Plugins** (⌘P): Databases (SQLite and PostgreSQL tables as CSV files) comes with the app.
+  `docs/PLUGINS.md` explains how to set it up and how to write your own plugin in any language.
 
 ## Not built yet
 

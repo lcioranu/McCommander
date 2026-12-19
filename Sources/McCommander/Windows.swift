@@ -574,7 +574,7 @@ enum ShortcutsWindow {
     NAVIGATION
       ↩                  Open folder, archive or file    ⌘↓    Also enters packages such as .app
       ⌘K                 Connect to an SFTP server (or type sftp://user@host/folder in the path, ⌘L)
-      ⌘P                 Plugins: cloud storage, databases, and your own
+      ⌘P                 Plugins: databases, and your own
       ⌫  or  ⌘↑          Parent folder          ⌃\\    Root folder
       ⇥                  Other panel
       ⌥← / ⌥→            Back / forward         ⌥↓    History

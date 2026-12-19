@@ -93,6 +93,7 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
     private var watcher: DirectoryWatcher?
     private var quickSearch = ""
     private var volumes: [URL] = []
+    private var cloudFolders: [CloudFolder] = []
 
     let tableView = FileTableView()
     private let scrollView = NSScrollView()
@@ -254,6 +255,9 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
         for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification] {
             center.addObserver(self, selector: #selector(volumesChanged), name: name, object: nil)
         }
+        // A cloud account added or removed in its own app shows when you come back to McCommander.
+        NotificationCenter.default.addObserver(self, selector: #selector(volumesChanged),
+                                               name: NSApplication.didBecomeActiveNotification, object: nil)
         applyActiveStyle()
         updateTabs()
         show(tab.url)
@@ -311,6 +315,17 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
             button.imagePosition = .imageLeading
             driveStack.addArrangedSubview(button)
         }
+        // Cloud accounts that their own app shows as a folder (Google Drive, OneDrive, iCloud Drive).
+        cloudFolders = CloudFolder.all()
+        for (index, folder) in cloudFolders.enumerated() {
+            var name = folder.name
+            if name.count > 24 { name = String(name.prefix(23)) + "…" }
+            let button = smallButton(name, tooltip: folder.url.path, target: self, action: #selector(cloudFolderClicked))
+            button.tag = index
+            button.image = NSImage(systemSymbolName: "cloud", accessibilityDescription: nil)
+            button.imagePosition = .imageLeading
+            driveStack.addArrangedSubview(button)
+        }
         driveStack.addArrangedSubview(smallButton("~", tooltip: "Home folder", target: self, action: #selector(goHome)))
         driveStack.addArrangedSubview(smallButton("/", tooltip: "Root folder (⌃\\)", target: self, action: #selector(goRoot)))
         driveStack.addArrangedSubview(smallButton("..", tooltip: "Parent folder (⌫)", target: self, action: #selector(goParent)))
@@ -319,6 +334,12 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
     }
 
     @objc private func matchOtherSide() { delegate?.panelRequestsMatch(self) }
+
+    @objc private func cloudFolderClicked(_ sender: NSButton) {
+        guard cloudFolders.indices.contains(sender.tag) else { return }
+        navigate(to: cloudFolders[sender.tag].url)
+        focus()
+    }
 
     @objc private func volumeClicked(_ sender: NSButton) {
         guard volumes.indices.contains(sender.tag) else { return }

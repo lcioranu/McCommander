@@ -5,7 +5,7 @@ import Foundation
 /// All three are written as one path, so history, tabs and the path line work the same way:
 /// - `/Users/me/files.zip/docs` is the folder `docs` inside the archive `/Users/me/files.zip`;
 /// - `/sftp:/me@example.com/var/www` is the folder `/var/www` on the server `example.com`;
-/// - `/plugin:/cloud/drive/Photos` is the folder `/drive/Photos` shown by the plugin `cloud`.
+/// - `/plugin:/database/shop/orders.csv` is the file `/shop/orders.csv` shown by the plugin `database`.
 public enum Location: Equatable {
     case local(URL)
     case archive(file: URL, inner: String)

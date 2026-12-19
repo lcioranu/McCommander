@@ -3,12 +3,14 @@
 A plugin shows something that is not a folder on disk (a cloud account, a database, an API) as folders and
 files in a panel. Open the list with Commands › Plugins (⌘P) or the puzzle button.
 
-## Plugins that come with the app
+## The plugin that comes with the app
 
 | Plugin | Shows | Needs |
 |---|---|---|
-| Cloud Storage | Google Drive, OneDrive, Dropbox, S3 and the other services rclone supports. Browse, view, copy both ways, new folder, rename, delete. | `brew install rclone`, then Plugins › Set Up Cloud Storage to sign in to each account. rclone keeps the sign-in; McCommander stores nothing. |
 | Databases | SQLite and PostgreSQL. Every table or view is a CSV file; SQLite also has `schema.sql`. Read-only. | Plugins › Settings of Databases lists the databases. PostgreSQL needs `psql` and takes its password from `~/.pgpass`. |
+
+Google Drive, OneDrive, Dropbox and iCloud Drive need no plugin: when the service's own app is installed and
+signed in, the account shows as a button in the drive bar, next to the disks.
 
 A table file holds at most `maxRows` rows (100 000 unless the settings say otherwise).
 
@@ -93,7 +95,7 @@ get)  echo "Hello, world" > "$3" ;;
 esac
 ```
 
-`Plugins/cloud/cloud.py` and `Plugins/database/database.py` in this repository are fuller examples.
+`Plugins/database/database.py` in this repository is a fuller example.
 
 ### Limits
 

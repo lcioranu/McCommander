@@ -355,4 +355,17 @@ final class VirtualTests: XCTestCase {
         names = try SFTP.list(host, remote, showHidden: true)
         XCTAssertTrue(names.isEmpty)
     }
+
+    func testCloudFolders() throws {
+        try write("Library/CloudStorage/GoogleDrive-a@example.com/My Drive/x.txt")
+        try write("Library/CloudStorage/GoogleDrive-b@example.com/My Drive/x.txt")
+        try write("Library/CloudStorage/OneDrive-Personal/x.txt")
+        try write("Library/CloudStorage/.hidden/x.txt")
+        try write("Library/Mobile Documents/com~apple~CloudDocs/x.txt")
+        let found = CloudFolder.all(home: root)
+        XCTAssertEqual(found.map(\.name), ["iCloud Drive", "Google Drive (a@example.com)",
+                                           "Google Drive (b@example.com)", "OneDrive"])
+        XCTAssertEqual(found[3].url.path, root.appendingPathComponent("Library/CloudStorage/OneDrive-Personal").path)
+        XCTAssertEqual(CloudFolder.all(home: root.appendingPathComponent("nobody")), [])
+    }
 }
