@@ -54,7 +54,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let selector = Selector(action)
                 if self.main.responds(to: selector) { self.main.perform(selector) }
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            // MCCOMMANDER_SNAPSHOT_DELAY=<seconds> waits longer, for content that loads slowly (the preview panel).
+            let wait = Double(environment["MCCOMMANDER_SNAPSHOT_DELAY"] ?? "") ?? 1.5
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
                 if let view = self.main.window?.contentView?.superview,
                    let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
                     view.cacheDisplay(in: view.bounds, to: rep)

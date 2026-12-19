@@ -5,7 +5,11 @@ copy, move, view and edit; two panels show source and target side by side.
 
 Free and open source under the [MIT licence](LICENSE).
 
-![Two panels, with the folder tree open in the left one](docs/screenshots/main.png)
+![Two panels side by side, each with its own folder](docs/screenshots/list.png)
+
+| Preview of the file under the cursor in the other panel | Folder tree inside a panel |
+| --- | --- |
+| ![Preview panel](docs/screenshots/preview.png) | ![Folder tree](docs/screenshots/main.png) |
 
 | Compare and merge two files | Compare and synchronise two folders |
 | --- | --- |

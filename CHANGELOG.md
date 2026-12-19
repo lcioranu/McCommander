@@ -10,6 +10,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 - Multi-rename: the label "start" of the counter was cut off.
+- Preview panel: a picture with transparent parts showed the file list through it.
 
 ## [0.1.1] - 2026-12-19
 

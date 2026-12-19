@@ -102,6 +102,7 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
     private let pathField = PathField(labelWithString: "")
     private let statusLabel = NSTextField(labelWithString: "")
     private var previewView: QLPreviewView?
+    private var previewBacking: NSView?
     private let split = NSSplitView()
     private var treeView: FolderTreeView?
     var showsTree: Bool { treeView != nil }
@@ -770,16 +771,25 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
     /// Shows a preview of `url` in place of the file list, or the file list again when `url` is nil.
     func setPreview(_ url: URL?, enabled: Bool) {
         if !enabled {
-            previewView?.removeFromSuperview()
+            previewBacking?.removeFromSuperview()
+            previewBacking = nil
             previewView = nil
             return
         }
         if previewView == nil, let preview = QLPreviewView(frame: scrollView.bounds, style: .normal) {
+            // An opaque sheet under the preview: a picture with transparent parts would show the file list through.
+            let backing = NSView(frame: scrollView.bounds)
+            backing.wantsLayer = true
+            backing.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+            backing.autoresizingMask = [.width, .height]
             preview.autoresizingMask = [.width, .height]
-            scrollView.addSubview(preview, positioned: .above, relativeTo: nil)
+            backing.addSubview(preview)
+            scrollView.addSubview(backing, positioned: .above, relativeTo: nil)
+            previewBacking = backing
             previewView = preview
         }
-        previewView?.frame = scrollView.bounds
+        previewBacking?.frame = scrollView.bounds
+        previewView?.frame = previewBacking?.bounds ?? scrollView.bounds
         previewView?.previewItem = url.map { $0 as NSURL }
         pathField.stringValue = url?.path ?? "Quick view"
     }
