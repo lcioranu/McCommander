@@ -97,7 +97,7 @@ final class MultiRenameWindowController: NSWindowController, NSTableViewDataSour
             field.delegate = self
             field.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
         }
-        for field in [startField, stepField, digitsField] { field.widthAnchor.constraint(equalToConstant: 60).isActive = true }
+        for field in [startField, stepField, digitsField] { field.widthAnchor.constraint(equalToConstant: 48).isActive = true }
         for box in [regexBox, caseBox] {
             box.target = self
             box.action = #selector(optionChanged)
@@ -115,12 +115,12 @@ final class MultiRenameWindowController: NSWindowController, NSTableViewDataSour
         let grid = NSGridView(views: [
             [label("Name:"), nameField, label("Extension:"), extField],
             [label("Search for:"), searchField, label("Replace with:"), replaceField],
-            [label("Counter:"), row([NSTextField(labelWithString: "start"), startField, NSTextField(labelWithString: "step"), stepField, NSTextField(labelWithString: "digits"), digitsField]),
+            [label("Counter:"), row([wholeLabel("start"), startField, wholeLabel("step"), stepField, wholeLabel("digits"), digitsField]),
              label("Letters:"), row([casePopup, regexBox, caseBox])],
         ])
         grid.columnSpacing = 8
         grid.rowSpacing = 6
-        grid.column(at: 1).width = 300
+        grid.column(at: 1).width = 320
         let hint = NSTextField(wrappingLabelWithString:
             "[N] old name   [N1-5] characters 1 to 5 of it   [E] old extension   [C] counter   "
             + "[Y] [M] [D] [h] [m] [s] date and time of the file.   Example:  Holiday-[C]  or  [Y]-[M]-[D] [N]")
@@ -228,6 +228,13 @@ final class MultiRenameWindowController: NSWindowController, NSTableViewDataSour
         default: return plainCell(tableView, id, change.problem ?? "", color: .systemRed)
         }
     }
+}
+
+/// A label that is never cut short to make room for the field next to it.
+private func wholeLabel(_ text: String) -> NSTextField {
+    let label = NSTextField(labelWithString: text)
+    label.setContentCompressionResistancePriority(.required, for: .horizontal)
+    return label
 }
 
 // MARK: - Folder tree

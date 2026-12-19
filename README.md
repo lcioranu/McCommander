@@ -5,6 +5,16 @@ copy, move, view and edit; two panels show source and target side by side.
 
 Free and open source under the [MIT licence](LICENSE).
 
+![Two panels, with the folder tree open in the left one](docs/screenshots/main.png)
+
+| Compare and merge two files | Compare and synchronise two folders |
+| --- | --- |
+| ![File comparison](docs/screenshots/compare-files.png) | ![Folder comparison](docs/screenshots/compare-folders.png) |
+
+| Multi-rename with preview | Viewer with syntax colours |
+| --- | --- |
+| ![Multi-rename](docs/screenshots/multi-rename.png) | ![Viewer](docs/screenshots/viewer.png) |
+
 ## Download
 
 Ready-made builds are on the [Releases page](https://github.com/lcioranu/McCommander/releases/latest):
@@ -15,13 +25,35 @@ Either allow it under System Settings › Privacy & Security › Open Anyway, or
 
     xattr -dr com.apple.quarantine /Applications/McCommander.app
 
-## Build and run
+## Build it yourself
 
+You need a Mac with macOS 13 or later and Swift 5.9 or later. Swift comes with Xcode; the smaller Command
+Line Tools (`xcode-select --install`) are enough to build the app, but running the tests needs Xcode.
+No Apple developer account and no other packages are needed.
+
+    git clone https://github.com/lcioranu/McCommander.git
+    cd McCommander
     ./build.sh --open       # builds build/McCommander.app and starts it
+
+Other ways to run the build script, and the tests:
+
+    ./build.sh              # only builds build/McCommander.app
     ./build.sh --install    # builds and copies it to /Applications
     swift test              # tests of the file engine
 
-Needs Xcode (Swift 5.9 or later) and macOS 13 or later. The app is signed for local use only.
+The first build takes a minute or two; it makes one app for both Apple Silicon and Intel Macs where the
+installed Swift can, and for your own Mac's processor otherwise. An app you build yourself opens without
+the macOS warning described under Download, because it was never downloaded.
+
+The script signs the app for use on your own Mac. If your keychain holds a Developer ID Application
+certificate it signs with that instead; `docs/RELEASING.md` describes signing, notarisation and releases.
+
+Optional tools, found on the `PATH` when they are installed:
+
+- `rclone` for the Cloud Storage plugin (Google Drive, OneDrive, Dropbox and others): `brew install rclone`
+- `psql` for PostgreSQL in the Databases plugin: `brew install libpq`
+
+## Using it
 
 macOS asks for permission the first time the app opens Desktop, Documents, Downloads or an external
 drive. To avoid these questions, add McCommander under System Settings › Privacy & Security › Full Disk Access.

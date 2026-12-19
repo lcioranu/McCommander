@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+- README: screenshots, and step-by-step instructions to build the app from source.
+
+### Fixed
+- Multi-rename: the label "start" of the counter was cut off.
+
 ## [0.1.1] - 2026-12-19
 
 ### Changed
