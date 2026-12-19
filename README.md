@@ -119,6 +119,8 @@ System Settings › Keyboard. Help › Keyboard Shortcuts lists all keys.
 - **Customise** (⌘,): change the shortcut of any menu command, and choose and order the toolbar buttons.
   Function keys that the main window handles itself (F2 … F9) keep working next to a new shortcut.
 
+- **Markdown preview**: a `.md` file shows as a formatted page in the preview panel (⌃Q) and in the viewer
+  (F3); the viewer's Text mode still shows the source. Pictures on the web are not loaded.
 - **Cloud folders in the drive bar**: when the Google Drive, OneDrive or Dropbox app is installed and signed
   in, or iCloud Drive is on, the account shows as a button next to the disks. Nothing to set up.
 - **Plugins** (⌘P): Databases (SQLite and PostgreSQL tables as CSV files) comes with the app.

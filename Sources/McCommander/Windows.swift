@@ -134,11 +134,14 @@ final class ViewerWindowController: NSWindowController {
     private let nextButton = NSButton(title: "›", target: nil, action: nil)
     private let counterLabel = NSTextField(labelWithString: "")
     private let fullScreenButton = NSButton(title: "Full Screen", target: nil, action: nil)
-    private let modes = NSSegmentedControl(labels: ["Text", "Hex", "Image"], trackingMode: .selectOne, target: nil, action: nil)
+    private let modes = NSSegmentedControl(labels: ["Text", "Hex", "Image", "Preview"], trackingMode: .selectOne, target: nil, action: nil)
     private let note = NSTextField(labelWithString: "")
     private let textScroll: NSScrollView
     private let textView: NSTextView
     private let imageView = NSImageView()
+    /// A Markdown file as a formatted page.
+    private let markdownView = MarkdownView(frame: .zero)
+    private var isMarkdown = false
     private var data = Data()
     private var fileSize: Int64 = 0
     private let colorBox = NSButton(checkboxWithTitle: "Syntax colours", target: nil, action: nil)
@@ -190,6 +193,7 @@ final class ViewerWindowController: NSWindowController {
         let body = NSView()
         body.pin(textScroll)
         body.pin(imageView)
+        body.pin(markdownView)
         body.setContentHuggingPriority(.defaultLow, for: .vertical)
         let content = NSView()
         for view in [top, body] as [NSView] {
@@ -231,7 +235,10 @@ final class ViewerWindowController: NSWindowController {
             let firstLine = String(decoding: data.prefix(200), as: UTF8.self).components(separatedBy: .newlines).first ?? ""
             language = SyntaxLanguage.detect(fileName: url.lastPathComponent, firstLine: firstLine)
         }
-        modes.selectedSegment = image != nil ? 2 : (looksBinary ? 1 : 0)
+        isMarkdown = !looksBinary && Markdown.isMarkdown(fileName: url.lastPathComponent)
+        modes.setEnabled(isMarkdown, forSegment: 3)
+        if isMarkdown { markdownView.show(url) }
+        modes.selectedSegment = image != nil ? 2 : (looksBinary ? 1 : (isMarkdown ? 3 : 0))
         if let image {
             if pictures.isEmpty { pictures = Self.pictures(in: url.deletingLastPathComponent()) }
             if !sizedForPicture {
@@ -290,7 +297,8 @@ final class ViewerWindowController: NSWindowController {
     @objc private func modeChanged() {
         let mode = modes.selectedSegment
         imageView.isHidden = mode != 2
-        textScroll.isHidden = mode == 2
+        markdownView.isHidden = mode != 3
+        textScroll.isHidden = mode >= 2
         var notes = [Format.size(fileSize)]
         switch mode {
         case 0:
@@ -316,10 +324,13 @@ final class ViewerWindowController: NSWindowController {
             textView.string = Self.hexDump(shown)
             textView.textColor = Theme.text
             if fileSize > Int64(shown.count) { notes.append("showing the first \(Format.size(Int64(shown.count)))") }
-        default:
+        case 2:
             if let size = imageView.image?.representations.first {
                 notes.append("\(size.pixelsWide) × \(size.pixelsHigh) pixels")
             }
+        default:
+            notes.append("Markdown")
+            if markdownView.isCutOff { notes.append("showing the first \(Format.size(Int64(MarkdownView.limit)))") }
         }
         note.stringValue = notes.joined(separator: " — ")
         let browsing = mode == 2 && pictures.count > 1
@@ -331,7 +342,7 @@ final class ViewerWindowController: NSWindowController {
             counterLabel.stringValue = "\(index + 1) of \(pictures.count)"
         }
         colorBox.isHidden = mode != 0 || language == nil
-        window?.makeFirstResponder(mode == 2 ? nil : textView)
+        window?.makeFirstResponder(mode == 2 ? nil : (mode == 3 ? markdownView.keyView : textView))
     }
 
     /// Finds the tokens in the background and colours the text when they are ready.

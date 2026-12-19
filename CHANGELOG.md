@@ -10,6 +10,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   panel's folder. ⌃⇧T detaches it into a window of its own, with the shell still running.
 - Drive bar: Google Drive, OneDrive, Dropbox and iCloud Drive show next to the disks when their own app is
   installed and signed in. Nothing to set up.
+- Markdown files (.md) are shown as a formatted page, with headings, tables, task lists, code blocks and the
+  pictures next to the file, in the preview panel (⌃Q) and in the viewer (F3, new mode Preview). The page runs
+  no scripts and loads nothing from the network; web links open in the browser.
 
 ### Changed
 - README: screenshots, and step-by-step instructions to build the app from source.

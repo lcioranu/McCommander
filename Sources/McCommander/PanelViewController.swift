@@ -105,6 +105,7 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
     private let statusLabel = NSTextField(labelWithString: "")
     private var previewView: QLPreviewView?
     private var previewBacking: NSView?
+    private var markdownPreview: MarkdownView?
     private var terminal: LocalProcessTerminalView?
     private var terminalWatcher: TerminalWatcher?
     var showsTerminal: Bool { terminal != nil }
@@ -873,6 +874,7 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
             previewBacking?.removeFromSuperview()
             previewBacking = nil
             previewView = nil
+            markdownPreview = nil
             return
         }
         if previewView == nil, let preview = QLPreviewView(frame: scrollView.bounds, style: .normal) {
@@ -889,7 +891,24 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
         }
         previewBacking?.frame = scrollView.bounds
         previewView?.frame = previewBacking?.bounds ?? scrollView.bounds
-        previewView?.previewItem = url.map { $0 as NSURL }
+        // A Markdown file is shown as a formatted page; Quick Look shows it as plain text.
+        if let url, url.isFileURL, Markdown.isMarkdown(fileName: url.lastPathComponent), let backing = previewBacking {
+            if markdownPreview == nil {
+                let view = MarkdownView(frame: backing.bounds)
+                view.autoresizingMask = [.width, .height]
+                backing.addSubview(view)
+                markdownPreview = view
+            }
+            markdownPreview?.frame = backing.bounds
+            markdownPreview?.isHidden = false
+            previewView?.isHidden = true
+            previewView?.previewItem = nil
+            if markdownPreview?.url != url { markdownPreview?.show(url) }
+        } else {
+            markdownPreview?.isHidden = true
+            previewView?.isHidden = false
+            previewView?.previewItem = url.map { $0 as NSURL }
+        }
         pathField.stringValue = url?.path ?? "Quick view"
     }
 

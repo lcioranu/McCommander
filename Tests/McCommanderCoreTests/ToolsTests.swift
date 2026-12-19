@@ -238,4 +238,37 @@ final class ToolsTests: XCTestCase {
         wait(for: [finished], timeout: 5)
         XCTAssertTrue(FileManager.default.fileExists(atPath: target.appendingPathComponent("file.bin").path))
     }
+
+    func testMarkdownToHTML() {
+        let html = Markdown.html("""
+        # Using *it*
+
+        | A | B |
+        |---|---|
+        | 1 | ~~2~~ |
+
+        - [x] done
+        - [ ] open
+
+        ## Using it
+
+        <script>alert(1)</script>
+
+        ```swift
+        let a = 1 < 2
+        ```
+        """)
+        XCTAssertTrue(html.contains("<h1 id=\"using-it\">Using <em>it</em></h1>"), html)
+        XCTAssertTrue(html.contains("<h2 id=\"using-it-1\">"), html)
+        XCTAssertTrue(html.contains("<table>") && html.contains("<del>2</del>"), html)
+        XCTAssertTrue(html.contains("type=\"checkbox\""), html)
+        XCTAssertFalse(html.contains("<script>"), html)
+        XCTAssertTrue(html.contains("language-swift") && html.contains("1 &lt; 2"), html)
+
+        XCTAssertEqual(Markdown.slug("What&#39;s <code>new</code> &amp; old?"), "what39s-new--old")
+        XCTAssertTrue(Markdown.isMarkdown(fileName: "README.MD"))
+        XCTAssertFalse(Markdown.isMarkdown(fileName: "notes.txt"))
+        let page = Markdown.page("hi", title: "a<b>.md", pictureSource: "mcc-md:")
+        XCTAssertTrue(page.contains("<title>a&lt;b&gt;.md</title>") && page.contains("img-src mcc-md: data:"))
+    }
 }
