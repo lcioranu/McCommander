@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+- Terminal in a panel (⌃T): a real terminal in the panel opposite the active one, started in the active
+  panel's folder. ⌃⇧T detaches it into a window of its own, with the shell still running.
+
 ### Changed
 - README: screenshots, and step-by-step instructions to build the app from source.
 

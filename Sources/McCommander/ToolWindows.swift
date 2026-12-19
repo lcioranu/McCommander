@@ -1,4 +1,5 @@
 import AppKit
+import SwiftTerm
 import McCommanderCore
 
 private func plainCell(_ table: NSTableView, _ id: String, _ text: String, color: NSColor = Theme.text,
@@ -524,5 +525,45 @@ final class TransferCenter: NSWindowController, NSTableViewDataSource, NSTableVi
             return plainCell(tableView, id, text, color: job.finished ? Theme.dimmed : Theme.text)
         default: return plainCell(tableView, id, job.finished ? "" : (job.progress.currentPath as NSString).lastPathComponent)
         }
+    }
+}
+
+// MARK: - Terminal window
+
+/// A terminal in a window of its own: one detached from a panel, or a new one.
+final class TerminalWindowController: NSWindowController, NSWindowDelegate {
+    private let terminal: LocalProcessTerminalView
+    private let watcher: TerminalWatcher
+    private var ended = false
+
+    init(terminal: LocalProcessTerminalView, watcher: TerminalWatcher) {
+        self.terminal = terminal
+        self.watcher = watcher
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 860, height: 540),
+                              styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
+        window.title = "Terminal"
+        window.isReleasedWhenClosed = false
+        window.center()
+        super.init(window: window)
+        window.delegate = self
+        terminal.translatesAutoresizingMaskIntoConstraints = true
+        terminal.frame = window.contentView?.bounds ?? .zero
+        terminal.autoresizingMask = [.width, .height]
+        window.contentView?.addSubview(terminal)
+        window.initialFirstResponder = terminal
+        watcher.ended = { [weak self] in
+            self?.ended = true
+            self?.window?.close()
+        }
+        watcher.titleChanged = { [weak self] title in
+            self?.window?.title = title.isEmpty ? "Terminal" : title + " — Terminal"
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    func windowWillClose(_ notification: Notification) {
+        watcher.ended = {}
+        if !ended { terminal.terminate() }
     }
 }

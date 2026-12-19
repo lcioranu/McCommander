@@ -1,6 +1,7 @@
 import AppKit
 import McCommanderCore
 import Quartz
+import SwiftTerm
 
 protocol PanelDelegate: AnyObject {
     func panelDidBecomeActive(_ panel: PanelViewController)
@@ -103,6 +104,15 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
     private let statusLabel = NSTextField(labelWithString: "")
     private var previewView: QLPreviewView?
     private var previewBacking: NSView?
+    private var terminal: LocalProcessTerminalView?
+    private var terminalWatcher: TerminalWatcher?
+    var showsTerminal: Bool { terminal != nil }
+    var terminalHasFocus: Bool {
+        guard let terminal, let responder = view.window?.firstResponder as? NSView else { return false }
+        return responder === terminal || responder.isDescendant(of: terminal)
+    }
+    /// Called when the shell in the terminal ends by itself (exit, ⌃D).
+    var onTerminalEnded: (() -> Void)?
     private let split = NSSplitView()
     private var treeView: FolderTreeView?
     var showsTree: Bool { treeView != nil }
@@ -633,7 +643,74 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
     // MARK: - Header, status, focus
 
     func focus() {
-        view.window?.makeFirstResponder(tableView)
+        view.window?.makeFirstResponder(terminal ?? tableView)
+    }
+
+    // MARK: - Terminal
+
+    /// Shows a terminal over the file list, with a login shell that starts in `directory`.
+    func openTerminal(in directory: URL) {
+        guard terminal == nil else { return focus() }
+        let (term, watcher) = Self.makeTerminal(in: directory)
+        watcher.ended = { [weak self] in
+            guard let self, self.terminal != nil else { return }
+            self.closeTerminal()
+            self.onTerminalEnded?()
+        }
+        term.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(term, positioned: .above, relativeTo: split)
+        NSLayoutConstraint.activate([
+            term.leadingAnchor.constraint(equalTo: split.leadingAnchor), term.trailingAnchor.constraint(equalTo: split.trailingAnchor),
+            term.topAnchor.constraint(equalTo: split.topAnchor), term.bottomAnchor.constraint(equalTo: split.bottomAnchor),
+        ])
+        terminal = term
+        terminalWatcher = watcher
+        updateHeader()
+        focus()
+    }
+
+    /// Takes the running terminal out of the panel, shell and all, for a window of its own.
+    func detachTerminal() -> (view: LocalProcessTerminalView, watcher: TerminalWatcher)? {
+        guard let term = terminal, let watcher = terminalWatcher else { return nil }
+        terminal = nil
+        terminalWatcher = nil
+        term.removeFromSuperview()
+        updateHeader()
+        return (term, watcher)
+    }
+
+    /// A terminal that is not yet in any view, with a login shell started in `directory`.
+    static func makeTerminal(in directory: URL) -> (view: LocalProcessTerminalView, watcher: TerminalWatcher) {
+        let term = LocalProcessTerminalView(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
+        term.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+        let watcher = TerminalWatcher()
+        term.processDelegate = watcher
+        let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
+        // The shell gets the environment of the app (SSH agent, language, PATH), and is told what terminal it is in.
+        var environment = ProcessInfo.processInfo.environment
+        environment["TERM"] = "xterm-256color"
+        environment["COLORTERM"] = "truecolor"
+        environment["TERM_PROGRAM"] = "McCommander"
+        if environment["LANG"] == nil { environment["LANG"] = "en_US.UTF-8" }
+        // A leading "-" in the name makes it a login shell, so PATH and the profile are those of Terminal.
+        term.startProcess(executable: shell, args: [], environment: environment.map { "\($0.key)=\($0.value)" },
+                          execName: "-" + (shell as NSString).lastPathComponent, currentDirectory: directory.path)
+        return (term, watcher)
+    }
+
+    /// Development aid: types `text` into the terminal, if the panel shows one.
+    func sendToTerminal(_ text: String) {
+        terminal?.send(txt: text)
+    }
+
+    func closeTerminal() {
+        guard let term = terminal else { return }
+        terminal = nil
+        terminalWatcher = nil
+        term.processDelegate = nil
+        term.terminate()
+        term.removeFromSuperview()
+        updateHeader()
     }
 
     func setActive(_ active: Bool) {
@@ -652,7 +729,8 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
 
     private func updateHeader() {
         if !pathField.isEditable {
-            pathField.stringValue = tab.url.path + (tab.branch ? "    ▸ all files of the subfolders" : "")
+            pathField.stringValue = showsTerminal ? "Terminal"
+                : tab.url.path + (tab.branch ? "    ▸ all files of the subfolders" : "")
         }
         let keys: Set<URLResourceKey> = [.volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey, .volumeNameKey]
         if let values = try? tab.url.resourceValues(forKeys: keys),
@@ -1080,5 +1158,20 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
             return true
         }
         return false
+    }
+}
+
+/// Tells whoever shows a terminal when its shell has ended.
+final class TerminalWatcher: LocalProcessTerminalViewDelegate {
+    var ended: () -> Void = {}
+    var titleChanged: (String) -> Void = { _ in }
+
+    func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) {}
+    func setTerminalTitle(source: LocalProcessTerminalView, title: String) {
+        DispatchQueue.main.async { self.titleChanged(title) }
+    }
+    func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
+    func processTerminated(source: TerminalView, exitCode: Int32?) {
+        DispatchQueue.main.async { self.ended() }
     }
 }

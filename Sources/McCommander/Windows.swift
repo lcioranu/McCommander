@@ -565,6 +565,8 @@ enum ShortcutsWindow {
       ⇧⌘S                Compare and synchronise the two folders
       ⌃M                 Multi-rename the marked files
       ⌥F10               Folder tree            ⌃B    Branch view: all files of the subfolders
+      ⌃T                 Terminal in the other panel (⌃Tab goes back to the files)
+      ⌃⇧T                Detach the terminal into a window of its own
       ⌘,                 Customise shortcuts and toolbar
       ⌥↩                 Properties
       ⌘C / ⌘V            Copy files to and paste them from the clipboard

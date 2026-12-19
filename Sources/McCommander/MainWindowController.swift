@@ -51,6 +51,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PanelDel
     private func handleFunctionKey(_ event: NSEvent) -> Bool {
         guard let window, window.isKeyWindow, ready else { return false }
         let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if left.terminalHasFocus || right.terminalHasFocus {
+            // ⌃Tab leaves the terminal; plain function keys belong to the program that runs in it.
+            if event.keyCode == 48, mods == [.control] {
+                (left.showsTerminal ? right : left).focus()
+                return true
+            }
+            if mods.isEmpty { return false }
+        }
         let functionKeys: [UInt16: Int] = [120: 2, 99: 3, 118: 4, 96: 5, 97: 6, 98: 7, 100: 8, 101: 9]
         let digitKeys: [UInt16: Int] = [20: 3, 21: 4, 23: 5, 22: 6, 26: 7, 28: 8]
         var number = functionKeys[event.keyCode]
@@ -132,6 +140,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PanelDel
             ("rectangle.righthalf.inset.filled", "Quick view (⌃Q)", #selector(toggleQuickView)),
             ("star", "Directory hotlist (⌃D)", #selector(showHotlist)),
             ("terminal", "Open Terminal here", #selector(openTerminal)),
+            ("terminal.fill", "Terminal in the other panel (⌃T)", #selector(toggleTerminalPanel)),
+            ("macwindow.badge.plus", "Terminal in its own window: detaches the one in the panel (⌃⇧T)", #selector(detachTerminal)),
             ("list.bullet.indent", "Folder tree (⌥F10)", #selector(showFolderTree)),
             ("rectangle.stack", "Branch view: all files of the subfolders in one list (⌃B)", #selector(toggleBranchView)),
             ("number", "Create a checksum file", #selector(createChecksums)),
@@ -147,7 +157,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PanelDel
         "refresh", "goBack", "goForward", "-", "copyFiles", "moveFiles", "newFolder", "deleteFiles", "-",
         "findFiles", "packFiles", "unpackFiles", "multiRename", "-", "compareFiles", "synchroniseFolders",
         "connectToServer", "showPlugins", "-", "swapPanels", "targetEqualsSource", "toggleHidden", "toggleQuickView",
-        "showHotlist", "showFolderTree", "toggleBranchView", "openTerminal",
+        "showHotlist", "showFolderTree", "toggleBranchView", "openTerminal", "toggleTerminalPanel",
     ]
 
     private let toolbarStack = NSStackView()
@@ -1422,6 +1432,30 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PanelDel
         NSWorkspace.shared.activateFileViewerSelecting(urls.isEmpty ? [active.currentURL] : urls)
     }
 
+    /// Shows a terminal in the panel opposite the active one, in the active panel's folder, or closes it.
+    @objc func toggleTerminalPanel() {
+        if left.showsTerminal || right.showsTerminal {
+            left.closeTerminal()
+            right.closeTerminal()
+            active.focus()
+            return
+        }
+        guard ready else { return }
+        if quickView { endQuickView() }
+        let panel = other
+        panel.onTerminalEnded = { [weak self] in self?.active.focus() }
+        panel.openTerminal(in: active.workingDirectory)
+    }
+
+    /// Moves the terminal of a panel into a window of its own, with the shell still running.
+    /// Without a terminal in a panel it opens a new terminal window in the active panel's folder.
+    @objc func detachTerminal() {
+        let made = left.detachTerminal() ?? right.detachTerminal() ?? PanelViewController.makeTerminal(in: active.workingDirectory)
+        let controller = TerminalWindowController(terminal: made.view, watcher: made.watcher)
+        WindowKeeper.show(controller)
+        controller.window?.makeFirstResponder(made.view)
+    }
+
     @objc func openTerminal() {
         if case .remote(let host, _) = active.location {
             // On a server the terminal opens a shell there. The address holds only letters, digits and . - _ @
@@ -1599,6 +1633,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PanelDel
             menuItem.state = Settings.quickSearchLetters ? .on : .off
         case #selector(toggleQuickView):
             menuItem.state = quickView ? .on : .off
+        case #selector(toggleTerminalPanel):
+            menuItem.state = left.showsTerminal || right.showsTerminal ? .on : .off
         case #selector(sortByName): menuItem.state = active.sort.key == .name ? .on : .off
         case #selector(sortByExtension): menuItem.state = active.sort.key == .ext ? .on : .off
         case #selector(sortByDate): menuItem.state = active.sort.key == .date ? .on : .off

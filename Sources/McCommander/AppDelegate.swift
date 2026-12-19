@@ -21,7 +21,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let path = environment["MCCOMMANDER_SNAPSHOT"] else { return }
         let actions = (environment["MCCOMMANDER_ACTIONS"] ?? "").split(separator: ",").map(String.init)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+            var terminalDelay = 1.5
             for action in actions {
+                if action.hasPrefix("term:") {
+                    // Types into the terminal of a panel; "\n" in the text is Enter. Each one waits for the one before.
+                    let text = action.dropFirst(5).replacingOccurrences(of: "\\n", with: "\r")
+                        .replacingOccurrences(of: "\\e", with: "\u{1B}")
+                    DispatchQueue.main.asyncAfter(deadline: .now() + terminalDelay) {
+                        self.main.left.sendToTerminal(text)
+                        self.main.right.sendToTerminal(text)
+                    }
+                    terminalDelay += 6
+                    continue
+                }
                 if action.hasPrefix("key:"), let code = UInt16(action.dropFirst(4)), let window = self.main.window,
                    let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
                                                 windowNumber: window.windowNumber, context: nil, characters: "",
@@ -244,6 +256,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             add(m, "Other Panel Shows the Same Folder", #selector(MainWindowController.targetEqualsSource), "=", .command)
             m.addItem(.separator())
             add(m, "Open Terminal Here", #selector(MainWindowController.openTerminal), "t", [.command, .shift])
+            add(m, "Terminal in the Other Panel", #selector(MainWindowController.toggleTerminalPanel), "t", .control)
+            add(m, "Detach Terminal to a Window", #selector(MainWindowController.detachTerminal), "t", [.control, .shift])
         }
         menu("Show") { m in
             add(m, "Sort by Name", #selector(MainWindowController.sortByName), functionKey(3), .control)

@@ -11,6 +11,10 @@ Free and open source under the [MIT licence](LICENSE).
 | --- | --- |
 | ![Preview panel](docs/screenshots/preview.png) | ![Folder tree](docs/screenshots/main.png) |
 
+| A terminal in the other panel | Any terminal program runs in it, here Claude Code |
+| --- | --- |
+| ![Terminal in a panel](docs/screenshots/terminal.png) | ![Claude Code in the panel terminal](docs/screenshots/terminal-claude.png) |
+
 | Compare and merge two files | Compare and synchronise two folders |
 | --- | --- |
 | ![File comparison](docs/screenshots/compare-files.png) | ![Folder comparison](docs/screenshots/compare-folders.png) |
@@ -33,7 +37,8 @@ Either allow it under System Settings › Privacy & Security › Open Anyway, or
 
 You need a Mac with macOS 13 or later and Swift 5.9 or later. Swift comes with Xcode; the smaller Command
 Line Tools (`xcode-select --install`) are enough to build the app, but running the tests needs Xcode.
-No Apple developer account and no other packages are needed.
+No Apple developer account is needed. The first build downloads one open-source package, the terminal
+component [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm), so it needs an internet connection.
 
     git clone https://github.com/lcioranu/McCommander.git
     cd McCommander
@@ -102,6 +107,11 @@ System Settings › Keyboard. Help › Keyboard Shortcuts lists all keys.
 - **Folder tree** (⌥F10): shows the folders as a tree inside the panel, left of the file list. Moving in the
   tree shows that folder's files; Enter or Tab goes to the list, ⌥F10 hides the tree again.
 - **Branch view** (⌃B): the files of all subfolders in one list.
+- **Terminal in a panel** (⌃T): a real terminal in the panel opposite the active one, with your login shell
+  started in the active panel's folder. Tab goes into it, ⌃Tab goes back to the file list; ⌃T or `exit`
+  closes it. Function keys go to the program in the terminal while it has the focus; ⌘3 … ⌘8 still act on
+  the files. ⌃⇧T moves the terminal into a window of its own with everything in it still running, or opens
+  a new terminal window when no panel shows one. ⇧⌘T opens the Terminal app instead.
 - **Checksums**: Files › Create Checksum File writes MD5, SHA-1, SHA-256 or SHA-512 sums in the format of
   `shasum`; Verify Checksum File checks them.
 - **Background transfers**: a copy or move between folders on the Mac has a Background button. It then runs in
@@ -120,4 +130,5 @@ FTP, brief and thumbnail views, custom columns, colours and fonts settings, writ
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The terminal in a panel is [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm)
+by Miguel de Icaza, also under the MIT licence.
