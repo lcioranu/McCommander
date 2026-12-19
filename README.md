@@ -5,6 +5,16 @@ copy, move, view and edit; two panels show source and target side by side.
 
 Free and open source under the [MIT licence](LICENSE).
 
+## Download
+
+Ready-made builds are on the [Releases page](https://github.com/lcioranu/McCommander/releases/latest):
+download `McCommander-X.Y.Z.zip`, unpack it and move `McCommander.app` to Applications.
+
+The build is not signed with an Apple developer certificate, so macOS refuses to open it the first time.
+Either allow it under System Settings › Privacy & Security › Open Anyway, or run once:
+
+    xattr -dr com.apple.quarantine /Applications/McCommander.app
+
 ## Build and run
 
     ./build.sh --open       # builds build/McCommander.app and starts it
