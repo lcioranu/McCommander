@@ -1,0 +1,39 @@
+{
+  "name": "Cloud Storage",
+  "description": "Google Drive, OneDrive, Dropbox, S3 and the other services rclone knows. Needs rclone: brew install rclone",
+  "command": "cloud.py",
+  "can": [
+    "get",
+    "put",
+    "mkdir",
+    "delete",
+    "rename"
+  ],
+  "setup": "rclone config",
+  "connect": [
+    {
+      "title": "Google Drive",
+      "command": "rclone config create {name} drive"
+    },
+    {
+      "title": "OneDrive",
+      "command": "rclone config create {name} onedrive"
+    },
+    {
+      "title": "Dropbox",
+      "command": "rclone config create {name} dropbox"
+    },
+    {
+      "title": "Box",
+      "command": "rclone config create {name} box"
+    },
+    {
+      "title": "Google Photos",
+      "command": "rclone config create {name} gphotos"
+    },
+    {
+      "title": "pCloud",
+      "command": "rclone config create {name} pcloud"
+    }
+  ]
+}

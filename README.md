@@ -1,0 +1,76 @@
+# McCommander
+
+A two-panel ("orthodox") file manager for macOS, written in Swift with AppKit. Keyboard first: function keys
+copy, move, view and edit; two panels show source and target side by side.
+
+Free and open source under the [MIT licence](LICENSE).
+
+## Build and run
+
+    ./build.sh --open       # builds build/McCommander.app and starts it
+    ./build.sh --install    # builds and copies it to /Applications
+    swift test              # tests of the file engine
+
+Needs Xcode (Swift 5.9 or later) and macOS 13 or later. The app is signed for local use only.
+
+macOS asks for permission the first time the app opens Desktop, Documents, Downloads or an external
+drive. To avoid these questions, add McCommander under System Settings › Privacy & Security › Full Disk Access.
+
+The function keys need the `fn` key unless "Use F1, F2, etc. keys as standard function keys" is on in
+System Settings › Keyboard. Help › Keyboard Shortcuts lists all keys.
+
+## Layout
+
+- `Sources/McCommanderCore`: listing, sorting, masks, copy/move/delete engine, search, archives. No UI; tested.
+- `Sources/McCommander`: the AppKit interface.
+- `App/Info.plist`: bundle settings and the version. `scripts/make-icon.swift` draws the icon.
+- `Plugins`: the plugins that come with the app. `docs/PLUGINS.md` describes them and the plugin interface.
+- `docs/RELEASING.md`: versions and releases.
+
+## Archives, servers, compare and synchronise
+
+- **Archives as folders.** Enter on a zip, jar, tar, tgz, 7z, rar or iso opens it like a folder:
+  F3 views a file, F5 copies files out. In a zip, F5 from a folder on the Mac also adds files and F8 deletes
+  entries. Other archive types are read-only; pack a new one with ⌥F5.
+- **Administrator.** Commands › Restart as Administrator starts the app again as root, for files your own
+  account may not touch. The window title says so. Quit and reopen to go back.
+- **SFTP.** Commands › Connect to SFTP Server (⌘K), or type `sftp://user@host/folder` in the path line.
+  It uses the `ssh` and `sftp` tools of macOS, so keys, the SSH agent and `~/.ssh/config` work as in the
+  terminal. A password is asked for when the server wants one and is never stored. F3, F4 (every save sends
+  the file back), F5, F6, F7, F8 and ⇧F6 work on a server; a server has no trash.
+- **Compare and merge** (⇧F3): mark two items in one panel, or put the cursor on one item in each panel.
+  Two folders open in the folder comparison. A file in an archive or on a server is compared as a read-only
+  copy. For two files, differences are coloured and the changed characters are marked; ⌘→ and ⌘← copy a
+  difference to the other side, ⌘Z takes it back, ⌘S saves.
+- **Compare and synchronise folders** (⇧⌘S): shows the two folders as aligned trees, by date and size or by
+  content, and copies the newer and the missing files. It never deletes a file. A side may be a folder in an
+  archive, on a server or in a plugin; dates there are coarse, so files of the same size whose dates are
+  close count as the same, and contents are not compared.
+
+## Tools
+
+- **Multi-rename** (⌃M): rename the marked files from a pattern with counter, date, search and replace (also
+  regular expressions) and letter case. Every new name is previewed; the last rename can be undone.
+- **Large files**: a file over 8 MB opens in a viewer that reads only what is on screen, as text or hex,
+  with search and go to line. Files of many gigabytes open at once.
+- **Folder tree** (⌥F10) and **branch view** (⌃B): pick a folder from a tree, or see the files of all
+  subfolders in one list.
+- **Checksums**: Files › Create Checksum File writes MD5, SHA-1, SHA-256 or SHA-512 sums in the format of
+  `shasum`; Verify Checksum File checks them.
+- **Background transfers**: a copy or move between folders on the Mac has a Background button. It then runs in
+  Commands › Background Transfers, where it can be paused and stopped, and other work goes on.
+- **Saved servers**: the SFTP dialog lists the servers you connected to. Passwords are never saved.
+- **Customise** (⌘,): change the shortcut of any menu command, and choose and order the toolbar buttons.
+  Function keys that the main window handles itself (F2 … F9) keep working next to a new shortcut.
+
+- **Plugins** (⌘P): Cloud Storage (Google Drive, OneDrive and others through rclone) and Databases (SQLite and
+  PostgreSQL tables as CSV files) come with the app. `docs/PLUGINS.md` explains how to set them up and how to
+  write your own in any language.
+
+## Not built yet
+
+FTP, brief and thumbnail views, custom columns, colours and fonts settings, writing into archives other than zip.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

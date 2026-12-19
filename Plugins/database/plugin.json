@@ -1,0 +1,8 @@
+{
+  "name": "Databases",
+  "description": "Browse SQLite and PostgreSQL databases. Every table is a CSV file you can view and copy out.",
+  "command": "database.py",
+  "can": ["get"],
+  "settings": "~/Library/Application Support/McCommander/databases.json",
+  "settingsTemplate": "{\n  \"_help\": \"List your databases here, then save. type is sqlite (give path) or postgres (give url, without a password: put the password in ~/.pgpass). maxRows limits how many rows a table file holds.\",\n  \"maxRows\": 100000,\n  \"connections\": [\n    {\"name\": \"example\", \"type\": \"sqlite\", \"path\": \"~/path/to/file.sqlite\"},\n    {\"name\": \"shop\", \"type\": \"postgres\", \"url\": \"postgresql://user@localhost:5432/shop\"}\n  ]\n}\n"
+}

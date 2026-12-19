@@ -1,0 +1,43 @@
+# Changelog
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the versions follow
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Added
+- Multi-rename tool (⌃M) with patterns, counter, date, search and replace, letter case, preview and undo.
+- Viewer for very large files: text or hex, search, go to line, without loading the file.
+- Folder tree (⌥F10) and branch view (⌃B, all files of the subfolders in one list).
+- Create and verify checksum files (MD5, SHA-1, SHA-256, SHA-512).
+- Copy and move can go on in the background, with pause and stop (Commands › Background Transfers).
+- Files can be added to and deleted from zip archives that are open as a folder.
+- Folder comparison also for folders in archives, on servers and in plugins; it shows what it is reading and
+  can be stopped early.
+- The SFTP dialog remembers the servers connected to.
+- Customise (⌘,): shortcuts of the menu commands and the buttons of the toolbar.
+- Plugins (⌘P): programs that show cloud accounts, databases or anything else as folders. Two come with the
+  app: Cloud Storage (through rclone) and Databases (SQLite, PostgreSQL). See docs/PLUGINS.md.
+- Archives (zip, jar, tar, tgz, 7z, rar, iso) open like folders for reading; files are viewed and copied out.
+- SFTP servers in a panel (⌘K): browse, view, edit, copy both ways, move, rename, new folder, delete.
+- Compare two text files side by side and merge differences in either direction (⇧F3); other files are
+  compared byte by byte.
+- The file comparison colours each side for what it holds, marks the changed characters inside a line, has
+  copy arrows between the sides, an All / Differences filter and a strip that shows where the differences are.
+- The folder comparison shows the two folders as aligned trees with an All / Differences / Same filter; a
+  double click on a file compares the two versions.
+- Commands › Restart as Administrator: runs McCommander as root after macOS asks for the password.
+- Plugins menu: Connect Google Drive, OneDrive, Dropbox, Box, Google Photos and pCloud.
+- Synchronise the folders of the two panels, with subfolders, by date and size or by content (⇧⌘S).
+- Two file panels with tabs, drive bar, path line, sortable columns and status line.
+- Copy, move, rename, new folder, new file, move to Trash and delete, with progress, cancel and overwrite questions.
+- Marking files with Space, Shift+arrows, by mask, invert, and comparing the two folders.
+- Syntax colours in the viewer for common programming languages, JSON, XML/HTML, YAML, configuration files,
+  Markdown, CSS and diffs.
+- Built-in text editor (F4) with the same syntax colours, save, undo and find.
+- Picture viewer: window sized to the picture (at most 60% of the screen), full screen, and ← → to browse
+  the pictures of the folder.
+- Commands typed on the command line run in a terminal window.
+- ⌘3 … ⌘8 as alternatives to F3 … F8.
+- Viewer (text, hex, image), Quick Look, quick view panel, find files by name and text.
+- Pack and unpack archives, command line, directory hotlist, history, drag and drop, clipboard.
