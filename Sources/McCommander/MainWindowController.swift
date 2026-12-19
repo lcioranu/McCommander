@@ -652,11 +652,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PanelDel
     }
 
     @objc func showFolderTree() {
-        let panel = active
-        WindowKeeper.show(FolderTreeWindowController(start: panel.workingDirectory) { url in
-            panel.navigate(to: url)
-            panel.focus()
-        })
+        guard ready else { return }
+        active.toggleTree()
     }
 
     @objc func toggleBranchView() {

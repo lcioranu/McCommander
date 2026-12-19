@@ -63,8 +63,9 @@ System Settings › Keyboard. Help › Keyboard Shortcuts lists all keys.
   regular expressions) and letter case. Every new name is previewed; the last rename can be undone.
 - **Large files**: a file over 8 MB opens in a viewer that reads only what is on screen, as text or hex,
   with search and go to line. Files of many gigabytes open at once.
-- **Folder tree** (⌥F10) and **branch view** (⌃B): pick a folder from a tree, or see the files of all
-  subfolders in one list.
+- **Folder tree** (⌥F10): shows the folders as a tree inside the panel, left of the file list. Moving in the
+  tree shows that folder's files; Enter or Tab goes to the list, ⌥F10 hides the tree again.
+- **Branch view** (⌃B): the files of all subfolders in one list.
 - **Checksums**: Files › Create Checksum File writes MD5, SHA-1, SHA-256 or SHA-512 sums in the format of
   `shasum`; Verify Checksum File checks them.
 - **Background transfers**: a copy or move between folders on the Mac has a Background button. It then runs in

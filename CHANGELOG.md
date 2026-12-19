@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+- The folder tree (⌥F10) opens inside the panel, left of the file list, and follows the panel's folder. It
+  was a separate window.
+- New app icon: two sheets with a two-way arrow between them.
+
 ## [0.1.0] - 2026-12-19
 
 ### Added

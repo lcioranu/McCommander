@@ -627,10 +627,17 @@ final class CompareWindowController: NSWindowController, NSWindowDelegate, NSTab
 /// An outline view that offers keys to its owner first.
 final class KeyOutlineView: NSOutlineView {
     var keyHandler: ((NSEvent) -> Bool)?
+    var onFocus: (() -> Void)?
 
     override func keyDown(with event: NSEvent) {
         if keyHandler?(event) == true { return }
         super.keyDown(with: event)
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let ok = super.becomeFirstResponder()
+        if ok { onFocus?() }
+        return ok
     }
 }
 

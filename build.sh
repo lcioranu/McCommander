@@ -27,9 +27,18 @@ cp App/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 cp -R Plugins "$APP/Contents/Resources/Plugins"
 find "$APP/Contents/Resources/Plugins" -name "__pycache__" -prune -exec rm -rf {} +
 
-codesign --force --sign - "$APP" >/dev/null 2>&1
+# Signed with the Developer ID certificate when the keychain has one (needed for notarisation),
+# otherwise for local use only.
+IDENTITY=$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)
+if [ -n "$IDENTITY" ]; then
+    codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP"
+    SIGNED="signed: $IDENTITY"
+else
+    codesign --force --sign - "$APP" >/dev/null 2>&1
+    SIGNED="signed for local use only"
+fi
 VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" App/Info.plist)
-echo "Built $APP (version $VERSION, commit $COMMIT)"
+echo "Built $APP (version $VERSION, commit $COMMIT, $SIGNED)"
 
 case "${1:-}" in
     --open) open "$APP" ;;

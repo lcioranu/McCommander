@@ -1,4 +1,4 @@
-// Draws the app icon (two file panels) and writes an .iconset folder.
+// Draws the app icon (two sheets with a two-way arrow between them) and writes an .iconset folder.
 // Usage: swift scripts/make-icon.swift <output.iconset>
 import AppKit
 
@@ -15,27 +15,60 @@ func draw(_ pixels: Int) -> Data {
     func rect(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> NSRect { NSRect(x: x * s, y: y * s, width: w * s, height: h * s) }
 
     let body = NSBezierPath(roundedRect: rect(100, 100, 824, 824), xRadius: 185 * s, yRadius: 185 * s)
-    NSGradient(starting: NSColor(red: 0.16, green: 0.36, blue: 0.72, alpha: 1),
-               ending: NSColor(red: 0.07, green: 0.17, blue: 0.42, alpha: 1))!.draw(in: body, angle: -90)
+    NSGradient(starting: NSColor(red: 1.00, green: 0.66, blue: 0.18, alpha: 1),
+               ending: NSColor(red: 0.90, green: 0.27, blue: 0.22, alpha: 1))!.draw(in: body, angle: -90)
 
-    for (index, x) in [190.0, 530.0].enumerated() {
-        let pane = NSBezierPath(roundedRect: rect(x, 230, 304, 564), xRadius: 34 * s, yRadius: 34 * s)
-        NSColor(white: 1, alpha: 0.96).setFill()
-        pane.fill()
-        (index == 0 ? NSColor(red: 0.98, green: 0.72, blue: 0.16, alpha: 1) : NSColor(white: 0.72, alpha: 1)).setFill()
-        NSBezierPath(roundedRect: rect(x + 28, 716, 248, 46), xRadius: 14 * s, yRadius: 14 * s).fill()
-        for row in 0..<6 {
-            let y = 636 - CGFloat(row) * 68
-            let isCursor = index == 0 && row == 2
-            if isCursor {
-                NSColor(red: 0.16, green: 0.36, blue: 0.72, alpha: 0.25).setFill()
-                NSBezierPath(roundedRect: rect(x + 18, y - 14, 268, 58), xRadius: 10 * s, yRadius: 10 * s).fill()
-            }
-            let marked = index == 0 && (row == 0 || row == 4)
-            (marked ? NSColor(red: 0.85, green: 0.18, blue: 0.16, alpha: 1) : NSColor(white: 0.45, alpha: 1)).setFill()
-            let width: CGFloat = [200, 150, 220, 120, 180, 140][row]
-            NSBezierPath(roundedRect: rect(x + 34, y, width, 30), xRadius: 15 * s, yRadius: 15 * s).fill()
+    // Two sheets, leaning away from each other.
+    for (index, angle) in [7.0, -7.0].enumerated() {
+        let centerX: CGFloat = index == 0 ? 345 : 679
+        NSGraphicsContext.saveGraphicsState()
+        let turn = NSAffineTransform()
+        turn.translateX(by: centerX * s, yBy: 512 * s)
+        turn.rotate(byDegrees: angle)
+        turn.translateX(by: -centerX * s, yBy: -512 * s)
+        turn.concat()
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor(white: 0, alpha: 0.28)
+        shadow.shadowBlurRadius = 30 * s
+        shadow.shadowOffset = NSSize(width: 0, height: -12 * s)
+        shadow.set()
+        NSColor(white: 1, alpha: 1).setFill()
+        NSBezierPath(roundedRect: rect(centerX - 150, 250, 300, 524), xRadius: 40 * s, yRadius: 40 * s).fill()
+        NSShadow().set()
+        (index == 0 ? NSColor(red: 0.13, green: 0.20, blue: 0.36, alpha: 1) : NSColor(white: 0.70, alpha: 1)).setFill()
+        NSBezierPath(roundedRect: rect(centerX - 118, 682, 236, 54), xRadius: 18 * s, yRadius: 18 * s).fill()
+        for row in 0..<4 {
+            let width: CGFloat = [210, 150, 190, 120][row]
+            NSColor(white: index == 0 && row == 1 ? 0.25 : 0.78, alpha: 1).setFill()
+            NSBezierPath(roundedRect: rect(centerX - 118, 590 - CGFloat(row) * 84, width, 36), xRadius: 18 * s, yRadius: 18 * s).fill()
         }
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
+    // The badge in the middle: files go both ways.
+    NSGraphicsContext.saveGraphicsState()
+    let glow = NSShadow()
+    glow.shadowColor = NSColor(white: 0, alpha: 0.35)
+    glow.shadowBlurRadius = 26 * s
+    glow.shadowOffset = NSSize(width: 0, height: -10 * s)
+    glow.set()
+    NSColor(red: 0.13, green: 0.20, blue: 0.36, alpha: 1).setFill()
+    NSBezierPath(ovalIn: rect(352, 352, 320, 320)).fill()
+    NSGraphicsContext.restoreGraphicsState()
+    NSColor.white.setFill()
+    for (y, direction) in [(570.0, 1.0), (454.0, -1.0)] {
+        let tail = 512 - 92 * direction, neck = 512 + 28 * direction, tip = 512 + 100 * direction
+        let arrow = NSBezierPath()
+        arrow.move(to: NSPoint(x: tail * s, y: (y + 17) * s))
+        arrow.line(to: NSPoint(x: neck * s, y: (y + 17) * s))
+        arrow.line(to: NSPoint(x: neck * s, y: (y + 50) * s))
+        arrow.line(to: NSPoint(x: tip * s, y: y * s))
+        arrow.line(to: NSPoint(x: neck * s, y: (y - 50) * s))
+        arrow.line(to: NSPoint(x: neck * s, y: (y - 17) * s))
+        arrow.line(to: NSPoint(x: tail * s, y: (y - 17) * s))
+        arrow.close()
+        arrow.lineJoinStyle = .round
+        arrow.fill()
     }
     NSGraphicsContext.restoreGraphicsState()
     return rep.representation(using: .png, properties: [:])!

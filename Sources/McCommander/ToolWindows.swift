@@ -232,8 +232,8 @@ final class MultiRenameWindowController: NSWindowController, NSTableViewDataSour
 
 // MARK: - Folder tree
 
-/// The folders of this Mac as a tree. Enter or a double click opens the folder in the active panel.
-final class FolderTreeWindowController: NSWindowController, NSOutlineViewDataSource, NSOutlineViewDelegate {
+/// The folder tree shown inside a panel, left of the file list. Moving in it shows that folder in the list.
+final class FolderTreeView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate {
     private final class Node {
         let url: URL
         let name: String
@@ -252,72 +252,129 @@ final class FolderTreeWindowController: NSWindowController, NSOutlineViewDataSou
             loaded = folders
             return folders
         }
+
+        /// Reads the folder again and keeps the nodes of the folders that are still there.
+        func refresh() {
+            guard let old = loaded else { return }
+            loaded = nil
+            let known = Dictionary(old.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+            let fresh = children.map { known[$0.name] ?? $0 }
+            let names = Set(fresh.map(\.name))
+            // Hidden folders that were added to show the way stay while they exist.
+            let kept = old.filter { !names.contains($0.name) && FileManager.default.fileExists(atPath: $0.url.path) }
+            loaded = (fresh + kept).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        }
+
+        /// Adds a folder the list leaves out (a hidden one), so the tree can show the way to it.
+        func add(_ name: String) -> Node? {
+            let child = url.appendingPathComponent(name, isDirectory: true)
+            var isFolder: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: child.path, isDirectory: &isFolder), isFolder.boolValue else { return nil }
+            let node = Node(url: child, name: name)
+            var list = children
+            let at = list.firstIndex { $0.name.localizedStandardCompare(name) == .orderedDescending } ?? list.count
+            list.insert(node, at: at)
+            loaded = list
+            return node
+        }
     }
 
     private let outline = KeyOutlineView()
     private let root = Node(url: URL(fileURLWithPath: "/"), name: "/")
-    private let onPick: (URL) -> Void
+    private var syncing = false
+    private var pending: DispatchWorkItem?
 
-    init(start: URL, onPick: @escaping (URL) -> Void) {
-        self.onPick = onPick
-        let window = makeAuxWindow(title: "Folder Tree", size: NSSize(width: 460, height: 620))
-        super.init(window: window)
+    /// The folder the cursor moved to.
+    var onPick: ((URL) -> Void)?
+    /// Enter, Tab or Escape: back to the file list.
+    var onLeave: (() -> Void)?
+    var onFocus: (() -> Void)? {
+        get { outline.onFocus }
+        set { outline.onFocus = newValue }
+    }
+
+    init() {
+        super.init(frame: .zero)
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("name"))
-        column.width = 440
-        column.resizingMask = .autoresizingMask
+        column.width = 600
         outline.addTableColumn(column)
         outline.outlineTableColumn = column
         outline.headerView = nil
         outline.style = .plain
         outline.rowHeight = Theme.rowHeight
+        outline.indentationPerLevel = 12
+        outline.autoresizesOutlineColumn = false
+        outline.columnAutoresizingStyle = .noColumnAutoresizing
         outline.dataSource = self
         outline.delegate = self
-        outline.target = self
-        outline.doubleAction = #selector(pick)
         outline.keyHandler = { [weak self] event in
-            guard event.keyCode == 36 || event.keyCode == 76 else { return false }
-            self?.pick()
+            guard [36, 76, 48, 53].contains(event.keyCode) else { return false }
+            self?.pickNow()
+            self?.onLeave?()
             return true
         }
         let scroll = NSScrollView()
         scroll.documentView = outline
         scroll.hasVerticalScroller = true
+        scroll.hasHorizontalScroller = true
+        scroll.autohidesScrollers = true
         scroll.borderType = .noBorder
-        let hint = NSTextField(labelWithString: "←  → open and close folders.  Enter opens the folder in the panel.")
-        hint.font = Theme.smallFont
-        hint.textColor = Theme.dimmed
-        let bottom = NSStackView(views: [hint])
-        bottom.edgeInsets = NSEdgeInsets(top: 6, left: 10, bottom: 8, right: 10)
-        scroll.setContentHuggingPriority(.defaultLow, for: .vertical)
-        let content = NSView()
-        content.pin(verticalStack([scroll, bottom]))
-        window.contentView = content
-        window.initialFirstResponder = outline
-        reveal(start)
+        pin(scroll)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    /// Opens the tree down to `url` and puts the cursor there.
-    private func reveal(_ url: URL) {
+    func focusTree() { window?.makeFirstResponder(outline) }
+
+    var hasFocus: Bool { window?.firstResponder === outline }
+
+    private var selectedURL: URL? { (outline.item(atRow: outline.selectedRow) as? Node)?.url }
+
+    /// Opens the tree down to `url` and puts the cursor there, without telling the panel.
+    func reveal(_ url: URL) {
+        let target = url.standardizedFileURL
+        if selectedURL == target { return }
+        syncing = true
+        defer { syncing = false }
         var node = root
-        for part in url.standardizedFileURL.pathComponents.dropFirst() {
+        for part in target.pathComponents.dropFirst() {
+            var next = node.children.first { $0.name == part }
+            if next == nil {
+                node.refresh()
+                next = node.children.first { $0.name == part } ?? node.add(part)
+                outline.reloadItem(node === root ? nil : node, reloadChildren: true)
+            }
             outline.expandItem(node === root ? nil : node)
-            guard let next = node.children.first(where: { $0.name == part }) else { break }
+            guard let next else { break }
             node = next
         }
         let row = outline.row(forItem: node)
-        if row >= 0 {
-            outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        guard row >= 0 else { return }
+        outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        let visible = outline.rows(in: outline.visibleRect)
+        if !visible.contains(row) {
             outline.scrollRowToVisible(min(row + 8, outline.numberOfRows - 1))
             outline.scrollRowToVisible(max(row - 4, 0))
         }
     }
 
-    @objc private func pick() {
-        guard let node = outline.item(atRow: outline.selectedRow) as? Node else { return }
-        onPick(node.url)
-        window?.performClose(nil)
+    private func pickNow() {
+        pending?.cancel()
+        pending = nil
+        if let url = selectedURL { onPick?(url) }
+    }
+
+    func outlineViewSelectionDidChange(_ notification: Notification) {
+        guard !syncing else { return }
+        // A short wait, so that holding an arrow key does not read every folder on the way.
+        pending?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.pickNow() }
+        pending = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: work)
+    }
+
+    func outlineViewItemWillExpand(_ notification: Notification) {
+        (notification.userInfo?["NSObject"] as? Node)?.refresh()
     }
 
     func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {

@@ -102,6 +102,9 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
     private let pathField = PathField(labelWithString: "")
     private let statusLabel = NSTextField(labelWithString: "")
     private var previewView: QLPreviewView?
+    private let split = NSSplitView()
+    private var treeView: FolderTreeView?
+    var showsTree: Bool { treeView != nil }
 
     init(side: String) {
         self.side = side
@@ -219,7 +222,14 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
         let statusRow = NSView()
         statusRow.pin(statusLabel, insets: NSEdgeInsets(top: 3, left: 6, bottom: 3, right: 6))
 
-        let stack = verticalStack([driveRow, tabRow, header, scrollView, statusRow])
+        // The file list, with room for the folder tree on its left.
+        split.isVertical = true
+        split.dividerStyle = .thin
+        split.addArrangedSubview(scrollView)
+        split.setContentHuggingPriority(.defaultLow, for: .vertical)
+        split.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+
+        let stack = verticalStack([driveRow, tabRow, header, split, statusRow])
         view = stack
         tabRowView = tabRow
     }
@@ -236,6 +246,43 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
         applyActiveStyle()
         updateTabs()
         show(tab.url)
+        if UserDefaults.standard.bool(forKey: "tree." + side) { setTree(true, focus: false) }
+    }
+
+    // MARK: - Folder tree
+
+    /// Shows or hides the folder tree left of the file list.
+    func toggleTree() {
+        setTree(!showsTree, focus: true)
+        UserDefaults.standard.set(showsTree, forKey: "tree." + side)
+    }
+
+    private func setTree(_ on: Bool, focus wantsFocus: Bool) {
+        if !on {
+            let hadFocus = treeView?.hasFocus ?? false
+            treeView?.removeFromSuperview()
+            treeView = nil
+            if hadFocus || wantsFocus { focus() }
+            return
+        }
+        guard treeView == nil else { return }
+        let tree = FolderTreeView()
+        tree.onPick = { [weak self] url in
+            guard let self, url != self.tab.url else { return }
+            self.navigate(to: url)
+        }
+        tree.onLeave = { [weak self] in self?.focus() }
+        tree.onFocus = { [weak self] in
+            guard let self else { return }
+            self.delegate?.panelDidBecomeActive(self)
+        }
+        split.insertArrangedSubview(tree, at: 0)
+        treeView = tree
+        split.layoutSubtreeIfNeeded()
+        let saved = UserDefaults.standard.double(forKey: "treeWidth." + side)
+        split.setPosition(saved > 80 ? saved : min(240, max(split.bounds.width * 0.35, 120)), ofDividerAt: 0)
+        if case .local = location { tree.reveal(tab.url) }
+        if wantsFocus { tree.focusTree() }
     }
 
     @objc private func volumesChanged() { rebuildDriveBar() }
@@ -361,6 +408,7 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
         updateStatus()
         updateTabs()
         syncSortIndicator()
+        if case .local = location { treeView?.reveal(url) }
         if changed || watcher == nil {
             watcher = DirectoryWatcher(url: url) { [weak self] in self?.reload() }
         }
@@ -572,6 +620,9 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
     }
 
     func saveState() {
+        if let tree = treeView, tree.frame.width > 80 {
+            UserDefaults.standard.set(Double(tree.frame.width), forKey: "treeWidth." + side)
+        }
         // A server or plugin folder is not saved: the next start would have to connect before it shows anything.
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let paths = tabs.map { $0.url.path.hasPrefix(RemoteHost.root) || $0.url.path.hasPrefix(Plugin.root) ? home : $0.url.path }

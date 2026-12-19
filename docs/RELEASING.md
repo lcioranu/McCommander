@@ -18,6 +18,22 @@ build number, moves the Unreleased notes under the new version and date, commits
 creates the tag `vX.Y.Z`, and builds `build/McCommander-X.Y.Z.zip` from that commit. When the
 repository has a GitHub remote it also pushes the tag and creates a GitHub Release with the notes and the zip.
 
+## Signing and notarisation
+
+Without these, macOS refuses to open a downloaded build until the user allows it by hand. Both need a paid
+Apple Developer account and are set up once per Mac:
+
+1. A **Developer ID Application** certificate in the keychain: Xcode › Settings › Accounts › Manage
+   Certificates › + › Developer ID Application. `./build.sh` signs with it when it is there.
+2. Credentials for the notary service, saved in the keychain under the name `McCommander`:
+
+       xcrun notarytool store-credentials McCommander --apple-id <apple id> --team-id <team id>
+
+   It asks for an app-specific password, made at account.apple.com › Sign-In and Security.
+
+When both are present `./release.sh` sends the build to Apple, waits for the answer and attaches the ticket
+to the app before it makes the zip. When one is missing it says so and releases a build signed for local use.
+
 ## Going back
 
 Check out the previous tag and build it: `git checkout vX.Y.Z && ./build.sh --install`.

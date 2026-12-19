@@ -40,6 +40,20 @@ ZIP="build/McCommander-$NEW.zip"
 rm -f "$ZIP"
 ditto -c -k --keepParent build/McCommander.app "$ZIP"
 
+# Notarisation: only with a Developer ID signature and saved credentials (see docs/RELEASING.md).
+NOTARY_PROFILE=${NOTARY_PROFILE:-McCommander}
+if codesign -dv build/McCommander.app 2>&1 | grep -q "Authority=Developer ID Application" \
+    && xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1; then
+    echo "Notarising (this takes a few minutes)..."
+    xcrun notarytool submit "$ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
+    xcrun stapler staple build/McCommander.app
+    rm -f "$ZIP"
+    ditto -c -k --keepParent build/McCommander.app "$ZIP"
+    echo "Notarised."
+else
+    echo "Not notarised: no Developer ID certificate or no saved notary credentials."
+fi
+
 if git remote get-url origin >/dev/null 2>&1; then
     git push -q origin HEAD "v$NEW"
     gh release create "v$NEW" "$ZIP" --title "McCommander $NEW" --notes "${NOTES:-Release $NEW}"
