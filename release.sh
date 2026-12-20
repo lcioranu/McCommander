@@ -42,7 +42,7 @@ ditto -c -k --keepParent build/McCommander.app "$ZIP"
 
 # Notarisation: only with a Developer ID signature and saved credentials (see docs/RELEASING.md).
 NOTARY_PROFILE=${NOTARY_PROFILE:-McCommander}
-if codesign -dv build/McCommander.app 2>&1 | grep -q "Authority=Developer ID Application" \
+if codesign -dvv build/McCommander.app 2>&1 | grep -q "Authority=Developer ID Application" \
     && xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1; then
     echo "Notarising (this takes a few minutes)..."
     xcrun notarytool submit "$ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
