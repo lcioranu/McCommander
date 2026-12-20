@@ -28,8 +28,11 @@ Free and open source under the [MIT licence](LICENSE).
 Ready-made builds are on the [Releases page](https://github.com/lcioranu/McCommander/releases/latest):
 download `McCommander-X.Y.Z.zip`, unpack it and move `McCommander.app` to Applications.
 
-The build is not signed with an Apple developer certificate, so macOS refuses to open it the first time.
-Either allow it under System Settings › Privacy & Security › Open Anyway, or run once:
+Builds after 0.1.1 are signed with an Apple Developer ID certificate and notarised by Apple, so they open
+like any other downloaded app.
+
+The 0.1.0 and 0.1.1 builds are not, and macOS refuses to open them the first time. Either allow the app
+under System Settings › Privacy & Security › Open Anyway, or run once:
 
     xattr -dr com.apple.quarantine /Applications/McCommander.app
 
@@ -37,8 +40,9 @@ Either allow it under System Settings › Privacy & Security › Open Anyway, or
 
 You need a Mac with macOS 13 or later and Swift 5.9 or later. Swift comes with Xcode; the smaller Command
 Line Tools (`xcode-select --install`) are enough to build the app, but running the tests needs Xcode.
-No Apple developer account is needed. The first build downloads one open-source package, the terminal
-component [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm), so it needs an internet connection.
+No Apple developer account is needed. The first build downloads two open-source packages, the terminal
+component [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) and the Markdown reader
+[swift-cmark](https://github.com/swiftlang/swift-cmark), so it needs an internet connection.
 
     git clone https://github.com/lcioranu/McCommander.git
     cd McCommander
@@ -52,7 +56,7 @@ Other ways to run the build script, and the tests:
 
 The first build takes a minute or two; it makes one app for both Apple Silicon and Intel Macs where the
 installed Swift can, and for your own Mac's processor otherwise. An app you build yourself opens without
-the macOS warning described under Download, because it was never downloaded.
+a macOS warning, because it was never downloaded.
 
 The script signs the app for use on your own Mac. If your keychain holds a Developer ID Application
 certificate it signs with that instead; `docs/RELEASING.md` describes signing, notarisation and releases.
@@ -74,8 +78,10 @@ System Settings › Keyboard. Help › Keyboard Shortcuts lists all keys.
 - `Sources/McCommanderCore`: listing, sorting, masks, copy/move/delete engine, search, archives. No UI; tested.
 - `Sources/McCommander`: the AppKit interface.
 - `App/Info.plist`: bundle settings and the version. `scripts/make-icon.swift` draws the icon.
+- `App/Resources`: files the app reads while it runs, such as the draw.io viewer. `THIRD-PARTY.md` there
+  names their origin and licence.
 - `Plugins`: the plugins that come with the app. `docs/PLUGINS.md` describes them and the plugin interface.
-- `docs/RELEASING.md`: versions and releases.
+- `docs/RELEASING.md`: versions, releases, signing and notarisation.
 
 ## Archives, servers, compare and synchronise
 
@@ -121,6 +127,12 @@ System Settings › Keyboard. Help › Keyboard Shortcuts lists all keys.
 
 - **Markdown preview**: a `.md` file shows as a formatted page in the preview panel (⌃Q) and in the viewer
   (F3); the viewer's Text mode still shows the source. Pictures on the web are not loaded.
+- **Coloured text in the preview panel**: YAML, JSON, TOML and source code show with the same syntax colours
+  as the viewer, with line numbers. Click an arrow in the gutter to collapse a YAML node, a JSON object, a
+  function or a class; right-click the gutter for Collapse All and Expand All.
+- **draw.io diagrams**: a `.drawio` file shows as the drawing in the preview panel and in the viewer, with
+  buttons for pages and zoom. It works offline; pictures that a diagram takes from the web are not loaded.
+- **Link to the previewed file**: the path line above a preview is a link; a click opens the file in its app.
 - **Cloud folders in the drive bar**: when the Google Drive, OneDrive or Dropbox app is installed and signed
   in, or iCloud Drive is on, the account shows as a button next to the disks. Nothing to set up.
 - **Plugins** (⌘P): Databases (SQLite and PostgreSQL tables as CSV files) comes with the app.
@@ -133,4 +145,7 @@ FTP, brief and thumbnail views, custom columns, colours and fonts settings, writ
 ## Licence
 
 MIT. See [LICENSE](LICENSE). The terminal in a panel is [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm)
-by Miguel de Icaza, also under the MIT licence.
+by Miguel de Icaza, also under the MIT licence. Markdown is read with
+[swift-cmark](https://github.com/swiftlang/swift-cmark) (BSD 2-clause). draw.io diagrams are drawn by the
+viewer of [draw.io](https://github.com/jgraph/drawio), © JGraph Ltd, under the Apache License 2.0; see
+`App/Resources/THIRD-PARTY.md`.

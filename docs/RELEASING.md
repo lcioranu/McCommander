@@ -31,8 +31,23 @@ Apple Developer account and are set up once per Mac:
 
    It asks for an app-specific password, made at account.apple.com › Sign-In and Security.
 
+   The password is used only on this Mac, to sign in to the notary service. It is not part of the app and
+   people who download the app never need it. `xcrun notarytool history --keychain-profile McCommander`
+   prints a list, perhaps empty, when the credentials are saved.
+
 When both are present `./release.sh` sends the build to Apple, waits for the answer and attaches the ticket
 to the app before it makes the zip. When one is missing it says so and releases a build signed for local use.
+
+To notarise a build without making a release:
+
+    ./build.sh
+    ditto -c -k --keepParent build/McCommander.app /tmp/McCommander.zip
+    xcrun notarytool submit /tmp/McCommander.zip --keychain-profile McCommander --wait
+    xcrun stapler staple build/McCommander.app
+    spctl -a -vv build/McCommander.app      # says "source=Notarized Developer ID" when it worked
+
+When Apple refuses a build, `xcrun notarytool log <submission id> --keychain-profile McCommander` gives
+the reason.
 
 ## Going back
 

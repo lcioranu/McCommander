@@ -25,6 +25,8 @@ if [ ! -f App/AppIcon.icns ]; then
 fi
 cp App/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 cp -R Plugins "$APP/Contents/Resources/Plugins"
+# Files the app reads at run time, such as the draw.io viewer for diagram previews.
+cp App/Resources/*.js App/Resources/THIRD-PARTY.md "$APP/Contents/Resources/"
 find "$APP/Contents/Resources/Plugins" -name "__pycache__" -prune -exec rm -rf {} +
 
 # Signed with the Developer ID certificate when the keychain has one (needed for notarisation),

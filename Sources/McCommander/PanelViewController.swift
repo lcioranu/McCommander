@@ -105,7 +105,10 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
     private let statusLabel = NSTextField(labelWithString: "")
     private var previewView: QLPreviewView?
     private var previewBacking: NSView?
-    private var markdownPreview: MarkdownView?
+    private var pagePreview: PageView?
+    private var codePreview: CodePreviewView?
+    /// The file shown in the preview, while this panel shows one. Its path is the link in the path line.
+    private var previewURL: URL?
     private var terminal: LocalProcessTerminalView?
     private var terminalWatcher: TerminalWatcher?
     var showsTerminal: Bool { terminal != nil }
@@ -137,11 +140,12 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
         // Drive bar
         driveStack.orientation = .horizontal
         driveStack.spacing = 2
-        driveStack.setClippingResistancePriority(.defaultLow, for: .horizontal)
+        // In a narrow panel the free-space text gives way before the buttons do.
+        driveStack.setClippingResistancePriority(.init(400), for: .horizontal)
         freeLabel.font = Theme.smallFont
         freeLabel.textColor = Theme.dimmed
         freeLabel.lineBreakMode = .byTruncatingTail
-        freeLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        freeLabel.setContentCompressionResistancePriority(.init(100), for: .horizontal)
         let driveRow = NSStackView(views: [driveStack, NSView(), freeLabel])
         driveRow.orientation = .horizontal
         driveRow.edgeInsets = NSEdgeInsets(top: 2, left: 4, bottom: 2, right: 6)
@@ -163,7 +167,11 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
         pathField.lineBreakMode = .byTruncatingHead
         pathField.delegate = self
         pathField.focusRingType = .none
-        pathField.onClick = { [weak self] in self?.beginPathEdit() }
+        pathField.onClick = { [weak self] in
+            guard let self else { return }
+            // While a file is previewed the path line is a link to that file.
+            if let file = self.previewURL { NSWorkspace.shared.open(file) } else { self.beginPathEdit() }
+        }
         pathField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         pathField.setContentHuggingPriority(.init(1), for: .horizontal)
         let hot = smallButton("★", tooltip: "Directory hotlist (⌃D)", target: self, action: #selector(hotlistClicked))
@@ -750,7 +758,10 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
     }
 
     private func updateHeader() {
-        if !pathField.isEditable {
+        if isPreviewing {
+            showPreviewPath()
+        } else if !pathField.isEditable {
+            pathField.toolTip = nil
             pathField.stringValue = showsTerminal ? "Terminal"
                 : tab.url.path + (tab.branch ? "    ▸ all files of the subfolders" : "")
         }
@@ -874,7 +885,10 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
             previewBacking?.removeFromSuperview()
             previewBacking = nil
             previewView = nil
-            markdownPreview = nil
+            pagePreview = nil
+            codePreview = nil
+            previewURL = nil
+            isPreviewing = false
             return
         }
         if previewView == nil, let preview = QLPreviewView(frame: scrollView.bounds, style: .normal) {
@@ -891,25 +905,68 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
         }
         previewBacking?.frame = scrollView.bounds
         previewView?.frame = previewBacking?.bounds ?? scrollView.bounds
-        // A Markdown file is shown as a formatted page; Quick Look shows it as plain text.
-        if let url, url.isFileURL, Markdown.isMarkdown(fileName: url.lastPathComponent), let backing = previewBacking {
-            if markdownPreview == nil {
-                let view = MarkdownView(frame: backing.bounds)
+        // A Markdown file is shown as a formatted page and a draw.io file as the drawing; Quick Look shows
+        // the first as plain text and the second not at all.
+        if let url, PageView.kind(of: url) != nil, let backing = previewBacking {
+            if pagePreview == nil {
+                let view = PageView(frame: backing.bounds)
+                // A link in the page can open another file: the path line follows it.
+                view.onShow = { [weak self] file in
+                    guard let self, self.isPreviewing else { return }
+                    self.previewURL = file
+                    self.showPreviewPath()
+                }
                 view.autoresizingMask = [.width, .height]
                 backing.addSubview(view)
-                markdownPreview = view
+                pagePreview = view
             }
-            markdownPreview?.frame = backing.bounds
-            markdownPreview?.isHidden = false
+            pagePreview?.frame = backing.bounds
+            pagePreview?.isHidden = false
+            codePreview?.isHidden = true
             previewView?.isHidden = true
             previewView?.previewItem = nil
-            if markdownPreview?.url != url { markdownPreview?.show(url) }
+            if pagePreview?.url != url { pagePreview?.show(url) }
+        } else if let url, let backing = previewBacking, let language = CodePreviewView.language(for: url) {
+            // Text with syntax colours: YAML, JSON, source code. Quick Look shows some of these as a bare icon.
+            if codePreview == nil {
+                let view = CodePreviewView(frame: backing.bounds)
+                view.autoresizingMask = [.width, .height]
+                backing.addSubview(view)
+                codePreview = view
+            }
+            codePreview?.frame = backing.bounds
+            codePreview?.isHidden = false
+            pagePreview?.isHidden = true
+            previewView?.isHidden = true
+            previewView?.previewItem = nil
+            if codePreview?.url != url { codePreview?.show(url, language: language) }
         } else {
-            markdownPreview?.isHidden = true
+            pagePreview?.isHidden = true
+            codePreview?.isHidden = true
             previewView?.isHidden = false
             previewView?.previewItem = url.map { $0 as NSURL }
         }
-        pathField.stringValue = url?.path ?? "Quick view"
+        isPreviewing = true
+        previewURL = url
+        showPreviewPath()
+    }
+
+    private var isPreviewing = false
+
+    /// The path of the previewed file as a link in the path line; a click opens the file.
+    private func showPreviewPath() {
+        guard let file = previewURL else {
+            pathField.toolTip = nil
+            pathField.stringValue = "Quick view"
+            return
+        }
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingHead
+        pathField.attributedStringValue = NSAttributedString(string: file.path, attributes: [
+            .font: NSFont.boldSystemFont(ofSize: 12), .foregroundColor: isActive ? NSColor.white : NSColor.linkColor,
+            .underlineStyle: NSUnderlineStyle.single.rawValue, .paragraphStyle: style,
+        ])
+        pathField.toolTip = "Click to open \(file.lastPathComponent) in its app"
     }
 
     func endPreview() {

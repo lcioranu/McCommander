@@ -271,4 +271,50 @@ final class ToolsTests: XCTestCase {
         let page = Markdown.page("hi", title: "a<b>.md", pictureSource: "mcc-md:")
         XCTAssertTrue(page.contains("<title>a&lt;b&gt;.md</title>") && page.contains("img-src mcc-md: data:"))
     }
+
+    func testFoldingByIndentation() {
+        let code = """
+        func a() {
+            if x {
+                y()
+            }
+
+            z()
+        }
+
+        let b = 1
+        """.components(separatedBy: "\n")
+        XCTAssertEqual(Folding.regions(lines: code), [FoldRegion(start: 0, end: 5), FoldRegion(start: 1, end: 2)])
+
+        let yaml = """
+        services:
+          web:
+            image: nginx
+          api:
+            image: api
+        ports:
+        - name: http
+          port: 80
+        - name: https
+        last: 1
+        """.components(separatedBy: "\n")
+        XCTAssertEqual(Folding.regions(lines: yaml, dashItemsNest: true), [
+            FoldRegion(start: 0, end: 4), FoldRegion(start: 1, end: 2), FoldRegion(start: 3, end: 4),
+            FoldRegion(start: 5, end: 8), FoldRegion(start: 6, end: 7),
+        ])
+        XCTAssertEqual(Folding.regions(lines: yaml).map(\.start), [0, 1, 3, 6])
+        XCTAssertEqual(Folding.regions(lines: ["a", "", "b"]), [])
+        XCTAssertEqual(Folding.regions(lines: ["a", "\tb", "", ""]), [FoldRegion(start: 0, end: 1)])
+    }
+
+    func testDiagramPage() {
+        XCTAssertTrue(DiagramPage.isDiagram(fileName: "Plan.DRAWIO"))
+        XCTAssertFalse(DiagramPage.isDiagram(fileName: "plan.xml"))
+        let page = DiagramPage.page(xml: "<mxfile a=\"1\"><x>'&</x></mxfile>", title: "p.drawio", source: "mcc-page:",
+                                    script: "/viewer.js")
+        // The diagram sits in an attribute as JSON: nothing of it may end the attribute or start a tag.
+        XCTAssertTrue(page.contains("&lt;mxfile a=\\&quot;1\\&quot;&gt;"), page)
+        XCTAssertFalse(page.contains("<mxfile"), page)
+        XCTAssertTrue(page.contains("default-src 'none'") && page.contains("<script src=\"/viewer.js\">"), page)
+    }
 }

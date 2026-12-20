@@ -13,9 +13,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Markdown files (.md) are shown as a formatted page, with headings, tables, task lists, code blocks and the
   pictures next to the file, in the preview panel (⌃Q) and in the viewer (F3, new mode Preview). The page runs
   no scripts and loads nothing from the network; web links open in the browser.
+- Preview panel (⌃Q): YAML, JSON, TOML, source code and the other text files the viewer knows are shown as
+  text with syntax colours and line numbers. Quick Look showed YAML and some others as a bare icon.
+- Preview panel: collapse and expand parts of a text file, as in an editor. An arrow in the gutter marks every
+  line that has lines indented below it: a YAML node, a JSON object, a function, a class. Right-click the
+  gutter for Collapse All and Expand All.
+- Preview panel: the path line shows the previewed file as a link; a click opens the file in its app.
+- draw.io diagrams (.drawio, .dio) are drawn in the preview panel and in the viewer (F3, mode Preview), with
+  buttons for pages and zoom. The drawing is done by draw.io's own viewer, which comes with the app and
+  works offline.
 
 ### Changed
 - README: screenshots, and step-by-step instructions to build the app from source.
+- The released build is signed with a Developer ID certificate and notarised by Apple, so macOS opens it
+  without a warning. The 0.1.0 and 0.1.1 builds were signed for local use only.
 
 ### Removed
 - The Cloud Storage plugin and its use of rclone. Signing in to Google Drive through rclone's shared Google
@@ -23,6 +34,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   service's own app.
 
 ### Fixed
+- Drive bar: in a narrow panel the buttons on the right were hidden under the free-space text.
 - Multi-rename: the label "start" of the counter was cut off.
 - Preview panel: a picture with transparent parts showed the file list through it.
 
