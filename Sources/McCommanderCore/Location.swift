@@ -1,10 +1,11 @@
 import Foundation
 
-/// Where a panel is: a folder on disk, a folder inside an archive, or a folder on an SFTP server.
+/// Where a panel is: a folder on disk, a folder inside an archive, or a folder on a server.
 ///
-/// All three are written as one path, so history, tabs and the path line work the same way:
+/// All of them are written as one path, so history, tabs and the path line work the same way:
 /// - `/Users/me/files.zip/docs` is the folder `docs` inside the archive `/Users/me/files.zip`;
 /// - `/sftp:/me@example.com/var/www` is the folder `/var/www` on the server `example.com`;
+/// - `/ftp:/me@example.com/pub` and `/ftps:/…` are the same for an FTP server;
 /// - `/plugin:/database/shop/orders.csv` is the file `/shop/orders.csv` shown by the plugin `database`.
 public enum Location: Equatable {
     case local(URL)
@@ -16,6 +17,21 @@ public enum Location: Equatable {
         return false
     }
 
+    /// Whether a panel path stands for a place on a server or in a plugin.
+    public static func isRemote(_ path: String) -> Bool {
+        [RemoteHost.root, FTPHost.root(secure: false), FTPHost.root(secure: true), Plugin.root]
+            .contains { path == $0 || path.hasPrefix($0 + "/") }
+    }
+
+    /// The panel path for an address such as `sftp://me@example.com/var`. Nil when it is not a server address.
+    public static func path(forAddress text: String) -> String? {
+        for (scheme, root) in [("sftp://", RemoteHost.root), ("ftp://", FTPHost.root(secure: false)),
+                               ("ftps://", FTPHost.root(secure: true))] where text.lowercased().hasPrefix(scheme) {
+            return root + "/" + text.dropFirst(scheme.count)
+        }
+        return nil
+    }
+
     /// Resolves the path of a folder. Do not use it for a file: an archive file resolves to its own top folder.
     public static func resolve(directory url: URL) -> Location {
         let path = url.path
@@ -24,6 +40,13 @@ public enum Location: Equatable {
             let parts = rest.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: true)
             guard let first = parts.first, let host = RemoteHost(spec: String(first)) else { return .local(url) }
             return .remote(.sftp(host), path: "/" + (parts.count > 1 ? String(parts[1]) : ""))
+        }
+        for secure in [false, true] {
+            let root = FTPHost.root(secure: secure)
+            guard path == root || path.hasPrefix(root + "/") else { continue }
+            let parts = path.dropFirst(root.count + 1).split(separator: "/", maxSplits: 1, omittingEmptySubsequences: true)
+            guard let first = parts.first, let host = FTPHost(spec: String(first), secure: secure) else { return .local(url) }
+            return .remote(.ftp(host), path: "/" + (parts.count > 1 ? String(parts[1]) : ""))
         }
         if path == Plugin.root || path.hasPrefix(Plugin.root + "/") {
             let rest = path.dropFirst(Plugin.root.count + 1)
@@ -64,11 +87,14 @@ public enum VirtualLister {
 
 /// Runs a command line tool and returns what it printed.
 public enum Shell {
+    /// `secretInput` is given to the tool through a pipe, so it is never written to disk.
+    ///
     /// Output and errors go to temporary files, not pipes: a tool that leaves a background process behind
     /// (ssh does) would keep a pipe open and the read would never end.
     @discardableResult
     public static func run(_ tool: String, _ arguments: [String], in directory: URL? = nil,
-                           environment: [String: String] = [:], input: String? = nil) throws -> String {
+                           environment: [String: String] = [:], input: String? = nil,
+                           secretInput: String? = nil) throws -> String {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("McCommander", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let id = UUID().uuidString
@@ -89,13 +115,24 @@ public enum Shell {
         process.environment = env
         process.standardOutput = try FileHandle(forWritingTo: outURL)
         process.standardError = try FileHandle(forWritingTo: errURL)
-        if let input {
+        var pipe: Pipe?
+        if secretInput != nil {
+            pipe = Pipe()
+            process.standardInput = pipe
+        } else if let input {
             try Data(input.utf8).write(to: inURL)
             process.standardInput = try FileHandle(forReadingFrom: inURL)
         } else {
             process.standardInput = FileHandle.nullDevice
         }
         try process.run()
+        if let pipe, let secretInput {
+            let handle = pipe.fileHandleForWriting
+            // A tool that stops early must not take the app down with SIGPIPE.
+            _ = fcntl(handle.fileDescriptor, F_SETNOSIGPIPE, 1)
+            try? handle.write(contentsOf: Data(secretInput.utf8))
+            try? handle.close()
+        }
         process.waitUntilExit()
         let output = String(decoding: (try? Data(contentsOf: outURL)) ?? Data(), as: UTF8.self)
         if process.terminationStatus != 0 {
@@ -116,6 +153,8 @@ enum ListingParser {
         var size: Int64
         var modified: Date
         var name: String
+        /// What a hard link in an archive points to.
+        var link: String?
     }
 
     private static let pattern = try! NSRegularExpression(
@@ -156,9 +195,13 @@ enum ListingParser {
             var name = group(9)
             let type = Character(group(1))
             if type == "l", let arrow = name.range(of: " -> ") { name = String(name[..<arrow.lowerBound]) }
-            if type == "h", let link = name.range(of: " link to ") { name = String(name[..<link.lowerBound]) }
+            var hardLink: String?
+            if type == "h", let link = name.range(of: " link to ") {
+                hardLink = String(name[link.upperBound...])
+                name = String(name[..<link.lowerBound])
+            }
             lines.append(Line(type: type, mode: mode, size: Int64(group(5)) ?? 0,
-                              modified: calendar.date(from: parts) ?? Date(timeIntervalSince1970: 0), name: name))
+                              modified: calendar.date(from: parts) ?? Date(timeIntervalSince1970: 0), name: name, link: hardLink))
         }
         return lines
     }

@@ -35,7 +35,8 @@ final class TabState {
 }
 
 /// One of the two file panels: drive bar, tabs, path line, file list and status line.
-final class PanelViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
+final class PanelViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate,
+    NSMenuDelegate {
     weak var delegate: PanelDelegate?
     let side: String
 
@@ -95,7 +96,20 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
     private var volumes: [URL] = []
     private var cloudFolders: [CloudFolder] = []
 
+    /// The file list. It also holds the cursor (the selected row) while the brief or thumbnail view is shown.
     let tableView = FileTableView()
+    private let grid = FileGridView()
+    private(set) var viewMode: ViewMode
+    /// The view that shows the files now.
+    private var fileView: NSView { viewMode == .full ? tableView : grid }
+    /// Values of the columns that are read per file, by file name.
+    private var extras: [String: [String: PanelColumn.Value]] = [:]
+    private let extrasQueue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 4
+        queue.qualityOfService = .userInitiated
+        return queue
+    }()
     private let scrollView = NSScrollView()
     private let driveStack = NSStackView()
     private let freeLabel = NSTextField(labelWithString: "")
@@ -129,6 +143,7 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
         if states.isEmpty { states = [TabState(url: FileManager.default.homeDirectoryForCurrentUser)] }
         tabs = states
         tabIndex = min(max(saved.index, 0), states.count - 1)
+        viewMode = Settings.viewMode(side)
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -184,28 +199,18 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
         header.heightAnchor.constraint(equalToConstant: 22).isActive = true
 
         // File list
-        let columns: [(String, String, CGFloat, CGFloat)] = [
-            ("name", "Name", 240, 80), ("ext", "Ext", 52, 30), ("size", "Size", 78, 40),
-            ("date", "Date", 122, 40), ("attr", "Attr", 84, 30),
-        ]
-        for (id, title, width, minWidth) in columns {
-            let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(id))
-            column.title = title
-            column.width = width
-            column.minWidth = minWidth
-            column.resizingMask = id == "name" ? [.autoresizingMask, .userResizingMask] : .userResizingMask
-            if id != "attr" {
-                column.sortDescriptorPrototype = NSSortDescriptor(key: id, ascending: id == "name" || id == "ext")
-            }
-            tableView.addTableColumn(column)
-        }
+        buildColumns()
+        let columnMenu = NSMenu()
+        columnMenu.delegate = self
+        tableView.headerView?.menu = columnMenu
         tableView.style = .plain
         tableView.rowHeight = Theme.rowHeight
         tableView.intercellSpacing = NSSize(width: 6, height: 0)
         tableView.allowsMultipleSelection = false
         tableView.allowsEmptySelection = false
         tableView.allowsTypeSelect = false
-        tableView.allowsColumnReordering = false
+        tableView.allowsColumnReordering = true
+        tableView.backgroundColor = Theme.background
         tableView.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         tableView.focusRingType = .none
         tableView.dataSource = self
@@ -229,8 +234,26 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
         tableView.onCopy = { [weak self] in self?.copyToPasteboard() }
         tableView.onPaste = { [weak self] in self?.pasteFromPasteboard() }
 
-        scrollView.documentView = tableView
+        grid.keyHandler = tableView.keyHandler
+        grid.onFocus = tableView.onFocus
+        grid.onToggleMark = tableView.onToggleMark
+        grid.contextMenuProvider = tableView.contextMenuProvider
+        grid.onSelectAll = tableView.onSelectAll
+        grid.onCopy = tableView.onCopy
+        grid.onPaste = tableView.onPaste
+        grid.onSelect = { [weak self] in self?.selectRow($0) }
+        grid.onOpen = { [weak self] in self?.openCursor() }
+        grid.isMarked = { [weak self] in self?.marked.contains($0.name) ?? false }
+        grid.dragItem = { [weak self] in self?.dragURL($0) }
+        grid.dropOperation = { [weak self] in self?.dropOperation($0) ?? [] }
+        grid.onDrop = { [weak self] in self?.acceptDrop($0) ?? false }
+        grid.registerForDraggedTypes([.fileURL])
+        grid.setAccessibilityLabel("Files")
+        grid.mode = viewMode
+
+        scrollView.documentView = fileView
         scrollView.hasVerticalScroller = true
+        scrollView.hasHorizontalScroller = viewMode != .thumbnails
         scrollView.autohidesScrollers = true
         scrollView.borderType = .noBorder
         scrollView.setContentHuggingPriority(.defaultLow, for: .vertical)
@@ -267,10 +290,142 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
         // A cloud account added or removed in its own app shows when you come back to McCommander.
         NotificationCenter.default.addObserver(self, selector: #selector(volumesChanged),
                                                name: NSApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(themeChanged), name: Theme.changed, object: nil)
         applyActiveStyle()
         updateTabs()
         show(tab.url)
         if UserDefaults.standard.bool(forKey: "tree." + side) { setTree(true, focus: false) }
+    }
+
+    // MARK: - View modes, columns, colours
+
+    /// Shows the files as a list with columns, as short columns of names, or as thumbnails.
+    func setViewMode(_ mode: ViewMode) {
+        guard mode != viewMode else { return }
+        let hadFocus = view.window?.firstResponder === fileView
+        viewMode = mode
+        Settings.setViewMode(side, mode)
+        if mode != .full { grid.mode = mode }
+        scrollView.hasHorizontalScroller = mode != .thumbnails
+        scrollView.documentView = fileView
+        filesChanged()
+        if hadFocus { view.window?.makeFirstResponder(fileView) }
+        selectRow(tableView.selectedRow)
+    }
+
+    /// Shows `items` again in whichever view is in use.
+    private func filesChanged() {
+        tableView.reloadData()
+        grid.items = viewMode == .full ? [] : items
+    }
+
+    @objc private func themeChanged() {
+        let row = tableView.selectedRow
+        tableView.rowHeight = Theme.rowHeight
+        tableView.backgroundColor = Theme.background
+        filesChanged()
+        grid.themeChanged()
+        selectRow(row)
+        applyActiveStyle()
+        updateHeader()
+        updateStatus()
+        terminal?.font = Theme.textFont
+    }
+
+    private var showsExtColumn = true
+
+    private func buildColumns() {
+        let ids = ["name"] + Settings.columns(side).filter { PanelColumn.find($0) != nil }
+        showsExtColumn = ids.contains("ext")
+        let widths = Settings.columnWidths(side)
+        for old in tableView.tableColumns { tableView.removeTableColumn(old) }
+        for id in ids {
+            let known = PanelColumn.find(id)
+            let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(id))
+            column.title = known?.title ?? "Name"
+            column.minWidth = id == "name" ? 80 : 30
+            column.width = widths[id].map { CGFloat($0) } ?? known?.width ?? 240
+            column.resizingMask = id == "name" ? [.autoresizingMask, .userResizingMask] : .userResizingMask
+            if SortKey(rawValue: id) != nil {
+                column.sortDescriptorPrototype = NSSortDescriptor(key: id, ascending: id == "name" || id == "ext")
+            }
+            tableView.addTableColumn(column)
+        }
+    }
+
+    private func saveColumnWidths() {
+        var widths = Settings.columnWidths(side)
+        for column in tableView.tableColumns where column.identifier.rawValue != "name" {
+            widths[column.identifier.rawValue] = Double(column.width)
+        }
+        Settings.setColumnWidths(side, widths)
+    }
+
+    private func setColumns(_ ids: [String]?) {
+        if ids == nil { Settings.setColumnWidths(side, nil) } else { saveColumnWidths() }
+        Settings.setColumns(side, ids)
+        extras.removeAll()
+        let row = tableView.selectedRow
+        buildColumns()
+        tableView.sizeLastColumnToFit()
+        tableView.tile()
+        filesChanged()
+        selectRow(row)
+    }
+
+    /// The menu of the column titles.
+    func menuNeedsUpdate(_ menu: NSMenu) { fillColumnMenu(menu) }
+
+    private func fillColumnMenu(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let shown = Settings.columns(side)
+        for column in PanelColumn.all {
+            let item = menu.addItem(withTitle: column.name, action: #selector(columnPicked(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = column.id
+            item.state = shown.contains(column.id) ? .on : .off
+        }
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Standard Columns", action: #selector(standardColumns), keyEquivalent: "").target = self
+    }
+
+    func showColumnMenu() {
+        let menu = NSMenu()
+        fillColumnMenu(menu)
+        popUp(menu)
+    }
+
+    @objc private func columnPicked(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        var ids = Settings.columns(side)
+        if let index = ids.firstIndex(of: id) { ids.remove(at: index) } else { ids.append(id) }
+        setColumns(ids)
+    }
+
+    @objc private func standardColumns() { setColumns(nil) }
+
+    /// The name stays first; the others can be dragged.
+    func tableView(_ tableView: NSTableView, shouldReorderColumn columnIndex: Int, toColumn newColumnIndex: Int) -> Bool {
+        columnIndex != 0 && newColumnIndex != 0
+    }
+
+    func tableViewColumnDidMove(_ notification: Notification) {
+        Settings.setColumns(side, tableView.tableColumns.map(\.identifier.rawValue).filter { $0 != "name" })
+    }
+
+    /// Reads the extra columns of one file in the background and shows them when they are there.
+    private func loadExtras(_ item: FileItem) {
+        let ids = tableView.tableColumns.map(\.identifier.rawValue).filter { PanelColumn.find($0)?.isExtra == true }
+        extras[item.name] = [:]
+        let token = generation
+        extrasQueue.addOperation { [weak self] in
+            let values = PanelColumn.values(ids, of: item)
+            DispatchQueue.main.async {
+                guard let self, token == self.generation, !values.isEmpty else { return }
+                self.extras[item.name] = values
+                if let row = self.items.firstIndex(where: { $0.name == item.name }) { self.refreshRow(row) }
+            }
+        }
     }
 
     // MARK: - Folder tree
@@ -440,7 +595,9 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
             folderSizes.removeAll()
             quickSearch = ""
         }
-        tableView.reloadData()
+        extrasQueue.cancelAllOperations()
+        extras.removeAll()
+        filesChanged()
         let wanted = select ?? (keep ? oldCursor : nil)
         var row = wanted.flatMap { name in items.firstIndex { $0.name == name } }
         if row == nil { row = keep ? min(max(oldRow, 0), items.count - 1) : 0 }
@@ -476,6 +633,8 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
         let clamped = min(max(row, 0), items.count - 1)
         tableView.selectRowIndexes(IndexSet(integer: clamped), byExtendingSelection: false)
         tableView.scrollRowToVisible(clamped)
+        grid.cursor = clamped
+        if viewMode != .full { grid.scrollToCursor() }
     }
 
     func selectItem(named name: String) {
@@ -517,12 +676,14 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
     private func marksChanged() {
         tableView.reloadData(forRowIndexes: IndexSet(integersIn: 0..<items.count),
                              columnIndexes: IndexSet(integersIn: 0..<tableView.numberOfColumns))
+        grid.needsDisplay = true
         updateStatus()
     }
 
     private func refreshRow(_ row: Int) {
         tableView.reloadData(forRowIndexes: IndexSet(integer: row),
                              columnIndexes: IndexSet(integersIn: 0..<tableView.numberOfColumns))
+        grid.redraw(row)
     }
 
     private func measureFolder(row: Int) {
@@ -595,7 +756,7 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
         let cursor = cursorItem?.name
         let parent = items.first(where: \.isParent)
         items = (parent.map { [$0] } ?? []) + DirectoryLister.sort(items.filter { !$0.isParent }, by: tab.sort)
-        tableView.reloadData()
+        filesChanged()
         if let cursor { selectItem(named: cursor) }
         syncSortIndicator()
     }
@@ -664,16 +825,17 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
         if let tree = treeView, tree.frame.width > 80 {
             UserDefaults.standard.set(Double(tree.frame.width), forKey: "treeWidth." + side)
         }
+        saveColumnWidths()
         // A server or plugin folder is not saved: the next start would have to connect before it shows anything.
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let paths = tabs.map { $0.url.path.hasPrefix(RemoteHost.root) || $0.url.path.hasPrefix(Plugin.root) ? home : $0.url.path }
+        let paths = tabs.map { Location.isRemote($0.url.path) ? home : $0.url.path }
         Settings.setTabs(side, paths: paths, index: tabIndex)
     }
 
     // MARK: - Header, status, focus
 
     func focus() {
-        view.window?.makeFirstResponder(terminal ?? tableView)
+        view.window?.makeFirstResponder(terminal ?? fileView)
     }
 
     // MARK: - Terminal
@@ -712,7 +874,7 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
     /// A terminal that is not yet in any view, with a login shell started in `directory`.
     static func makeTerminal(in directory: URL) -> (view: LocalProcessTerminalView, watcher: TerminalWatcher) {
         let term = LocalProcessTerminalView(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
-        term.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+        term.font = Theme.textFont
         let watcher = TerminalWatcher()
         term.processDelegate = watcher
         let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
@@ -751,9 +913,11 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
 
     private func applyActiveStyle() {
         header.color = isActive ? Theme.headerActive : Theme.headerInactive
-        pathField.textColor = isActive ? .white : Theme.text
+        pathField.textColor = isActive ? Theme.headerText : .labelColor
+        grid.panelActive = isActive
         tableView.enumerateAvailableRowViews { rowView, _ in
             (rowView as? FileRowView)?.panelActive = self.isActive
+            rowView.needsDisplay = true
         }
     }
 
@@ -793,7 +957,7 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
         }
         statusLabel.stringValue = "\(Format.size(markedSize)) / \(Format.size(totalSize)) in "
             + "\(markedFiles) / \(files) file(s), \(markedFolders) / \(folders) folder(s)"
-        statusLabel.textColor = marked.isEmpty ? Theme.text : Theme.marked
+        statusLabel.textColor = marked.isEmpty ? .labelColor : Theme.marked
     }
 
     // MARK: - Path editing
@@ -803,7 +967,7 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
         pathField.isBezeled = false
         pathField.drawsBackground = true
         pathField.backgroundColor = .textBackgroundColor
-        pathField.textColor = Theme.text
+        pathField.textColor = .labelColor
         pathField.stringValue = tab.url.path
         view.window?.makeFirstResponder(pathField)
     }
@@ -812,13 +976,13 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
         pathField.isEditable = false
         pathField.drawsBackground = false
         pathField.stringValue = tab.url.path
-        pathField.textColor = isActive ? .white : Theme.text
+        pathField.textColor = isActive ? Theme.headerText : .labelColor
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         if selector == #selector(NSResponder.insertNewline(_:)) {
             var typed = pathField.stringValue.trimmingCharacters(in: .whitespaces)
-            if typed.hasPrefix("sftp://") { typed = RemoteHost.root + "/" + typed.dropFirst(7) }
+            if let path = Location.path(forAddress: typed) { typed = path }
             let target = expandPath(typed, relativeTo: tab.url)
             endPathEdit()
             focus()
@@ -963,7 +1127,7 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingHead
         pathField.attributedStringValue = NSAttributedString(string: file.path, attributes: [
-            .font: NSFont.boldSystemFont(ofSize: 12), .foregroundColor: isActive ? NSColor.white : NSColor.linkColor,
+            .font: NSFont.boldSystemFont(ofSize: 12), .foregroundColor: isActive ? Theme.headerText : NSColor.linkColor,
             .underlineStyle: NSUnderlineStyle.single.rawValue, .paragraphStyle: style,
         ])
         pathField.toolTip = "Click to open \(file.lastPathComponent) in its app"
@@ -994,26 +1158,40 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
     }
 
     func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
+        dragURL(row)
+    }
+
+    private func dragURL(_ row: Int) -> NSURL? {
         guard location.isLocal, items.indices.contains(row), !items[row].isParent else { return nil }
         return items[row].url as NSURL
     }
 
-    func tableView(_ tableView: NSTableView, validateDrop info: NSDraggingInfo, proposedRow row: Int,
-                   proposedDropOperation dropOperation: NSTableView.DropOperation) -> NSDragOperation {
-        if (info.draggingSource as? NSTableView) === tableView { return [] }
-        tableView.setDropRow(-1, dropOperation: .on)
+    private func dropOperation(_ info: NSDraggingInfo) -> NSDragOperation {
+        let source = info.draggingSource as AnyObject?
+        if source === tableView || source === grid { return [] }
         let mask = info.draggingSourceOperationMask
         return mask.contains(.copy) ? .copy : (mask.contains(.move) ? .move : [])
     }
 
-    func tableView(_ tableView: NSTableView, acceptDrop info: NSDraggingInfo, row: Int,
-                   dropOperation: NSTableView.DropOperation) -> Bool {
+    private func acceptDrop(_ info: NSDraggingInfo) -> Bool {
         let urls = Self.fileURLs(info.draggingPasteboard)
         guard !urls.isEmpty else { return false }
         let move = !info.draggingSourceOperationMask.contains(.copy)
         // The drop has to return before a dialog opens, or the drag image stays frozen on screen.
         DispatchQueue.main.async { self.delegate?.panel(self, droppedURLs: urls, move: move) }
         return true
+    }
+
+    func tableView(_ tableView: NSTableView, validateDrop info: NSDraggingInfo, proposedRow row: Int,
+                   proposedDropOperation dropOperation: NSTableView.DropOperation) -> NSDragOperation {
+        let operation = self.dropOperation(info)
+        if operation != [] { tableView.setDropRow(-1, dropOperation: .on) }
+        return operation
+    }
+
+    func tableView(_ tableView: NSTableView, acceptDrop info: NSDraggingInfo, row: Int,
+                   dropOperation: NSTableView.DropOperation) -> Bool {
+        acceptDrop(info)
     }
 
     // MARK: - Table
@@ -1036,7 +1214,8 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
         let text: String
         switch id.rawValue {
         case "name":
-            text = item.isParent ? ".." : item.baseName
+            // Without the Ext column the name has to show the extension.
+            text = item.isParent ? ".." : (showsExtColumn ? item.baseName : item.name)
             cell.imageView?.image = IconCache.icon(for: item)
             cell.imageView?.alphaValue = item.isHidden ? 0.5 : 1
         case "ext":
@@ -1051,11 +1230,25 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
             }
         case "date":
             text = item.isParent ? "" : Format.date(item.modified)
-        default:
+        case "attr":
             text = item.attributes
+        case "mode":
+            text = item.isParent ? "" : String(item.mode, radix: 8)
+        default:
+            if item.isParent {
+                text = ""
+            } else {
+                if extras[item.name] == nil { loadExtras(item) }
+                switch extras[item.name]?[id.rawValue] {
+                case .text(let value): text = value
+                case .date(let value): text = Format.date(value)
+                case nil: text = ""
+                }
+            }
         }
         cell.textField?.stringValue = text
-        cell.textField?.textColor = marked.contains(item.name) ? Theme.marked : (item.isHidden ? Theme.dimmed : Theme.text)
+        cell.textField?.font = Theme.font
+        cell.textField?.textColor = Theme.color(of: item, marked: marked.contains(item.name))
         return cell
     }
 
@@ -1096,6 +1289,7 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
+        grid.cursor = tableView.selectedRow
         delegate?.panelCursorDidChange(self)
     }
 
@@ -1131,7 +1325,15 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
     }
 
     private func pageRows() -> Int {
-        max(Int(scrollView.contentView.bounds.height / (tableView.rowHeight + tableView.intercellSpacing.height)) - 1, 1)
+        if viewMode != .full { return grid.pageCount }
+        return max(Int(scrollView.contentView.bounds.height / (tableView.rowHeight + tableView.intercellSpacing.height)) - 1, 1)
+    }
+
+    /// Moves the cursor with an arrow key in the brief and thumbnail views.
+    private func moveInGrid(right: Int = 0, down: Int = 0) -> Bool {
+        guard viewMode != .full else { return false }
+        selectRow(grid.neighbour(of: max(tableView.selectedRow, 0), right: right, down: down))
+        return true
     }
 
     /// Returns true when the key was used.
@@ -1183,13 +1385,13 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
             endQuickSearch()
             if mods == [.shift] { markAndMove(-1); return true }
             if mods == [.command] { goParent(); return true }
-            return false
+            return mods.isEmpty && moveInGrid(down: -1)
         case NSDownArrowFunctionKey:
             endQuickSearch()
             if mods == [.shift] { markAndMove(1); return true }
             if mods == [.command] { openCursor(enterPackages: true); return true }
             if mods == [.option] { showHistoryMenu(); return true }
-            return false
+            return mods.isEmpty && moveInGrid(down: 1)
         case NSLeftArrowFunctionKey, NSRightArrowFunctionKey:
             endQuickSearch()
             if mods == [.option] {
@@ -1200,6 +1402,7 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
                 delegate?.panel(self, openInOtherPanel: item.isDirectory ? item.url : tab.url)
                 return true
             }
+            if mods.isEmpty { _ = moveInGrid(right: key == NSLeftArrowFunctionKey ? -1 : 1) }
             return true
         case NSInsertFunctionKey, NSHelpFunctionKey:
             markAndMove(1)

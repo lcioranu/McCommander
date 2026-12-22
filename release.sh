@@ -18,6 +18,13 @@ case "$1" in
 esac
 git rev-parse "v$NEW" >/dev/null 2>&1 && { echo "Tag v$NEW already exists."; exit 1; }
 
+# Checked before anything is changed: a release that is not notarised is refused by macOS on other Macs.
+NOTARY_PROFILE=${NOTARY_PROFILE:-McCommander}
+security find-identity -v -p codesigning | grep "Developer ID Application" >/dev/null \
+    || { echo "No Developer ID Application certificate in the keychain. See docs/RELEASING.md."; exit 1; }
+xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1 \
+    || { echo "Cannot sign in to Apple's notary service with the saved credentials '$NOTARY_PROFILE'. See docs/RELEASING.md."; exit 1; }
+
 swift test >/dev/null 2>&1 || { echo "Tests fail. Run 'swift test'."; exit 1; }
 
 BUILD=$(( $($PB -c "Print :CFBundleVersion" $PLIST) + 1 ))
@@ -37,22 +44,28 @@ git tag -a "v$NEW" -m "McCommander $NEW"
 # The app is built from the tagged commit, so its About box shows that commit.
 ./build.sh >/dev/null
 ZIP="build/McCommander-$NEW.zip"
-rm -f "$ZIP"
-ditto -c -k --keepParent build/McCommander.app "$ZIP"
+# Without extended attributes: other unzip tools turn them into "._" files, which break the signature.
+make_zip() { rm -f "$ZIP"; ditto -c -k --norsrc --noextattr --keepParent build/McCommander.app "$ZIP"; }
 
-# Notarisation: only with a Developer ID signature and saved credentials (see docs/RELEASING.md).
-NOTARY_PROFILE=${NOTARY_PROFILE:-McCommander}
-if codesign -dvv build/McCommander.app 2>&1 | grep -q "Authority=Developer ID Application" \
-    && xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1; then
-    echo "Notarising (this takes a few minutes)..."
-    xcrun notarytool submit "$ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
-    xcrun stapler staple build/McCommander.app
-    rm -f "$ZIP"
-    ditto -c -k --keepParent build/McCommander.app "$ZIP"
-    echo "Notarised."
-else
-    echo "Not notarised: no Developer ID certificate or no saved notary credentials."
-fi
+not_published() {
+    echo "Nothing was published. The commit and tag v$NEW exist only on this Mac; docs/RELEASING.md says how to undo them."
+}
+trap not_published ERR
+make_zip
+echo "Notarising (this takes a few minutes)..."
+xcrun notarytool submit "$ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
+xcrun stapler staple build/McCommander.app
+make_zip
+
+# The zip is unpacked and checked as a user would get it.
+CHECK=$(mktemp -d)
+unzip -q "$ZIP" -d "$CHECK"
+codesign --verify --deep --strict "$CHECK/McCommander.app"
+xcrun stapler validate -q "$CHECK/McCommander.app"
+spctl -a "$CHECK/McCommander.app"
+rm -rf "$CHECK"
+trap - ERR
+echo "Notarised."
 
 if git remote get-url origin >/dev/null 2>&1; then
     git push -q origin HEAD "v$NEW"

@@ -32,7 +32,7 @@ enum Settings {
         d.set(index, forKey: "tabIndex.\(side)")
     }
 
-    /// The address last typed in "Connect to an SFTP server". Never holds a password.
+    /// The address last typed in "Connect to a server". Never holds a password.
     static var lastServer: String {
         get { d.string(forKey: "lastServer") ?? "" }
         set { d.set(newValue, forKey: "lastServer") }
@@ -44,7 +44,7 @@ enum Settings {
             .appendingPathComponent("Library/Application Support/McCommander/Plugins", isDirectory: true)
     }
 
-    /// SFTP addresses that were connected to, newest first. Never holds a password.
+    /// Server addresses that were connected to, newest first. Never holds a password.
     static var servers: [String] {
         get { d.stringArray(forKey: "servers") ?? [] }
         set { d.set(Array(newValue.prefix(30)), forKey: "servers") }
@@ -56,6 +56,30 @@ enum Settings {
         set { d.set(newValue, forKey: "toolbar") }
     }
 
+    /// How a panel shows its files.
+    static func viewMode(_ side: String) -> ViewMode { d.string(forKey: "view." + side).flatMap(ViewMode.init) ?? .full }
+    static func setViewMode(_ side: String, _ mode: ViewMode) { d.set(mode.rawValue, forKey: "view." + side) }
+
+    /// The columns of a panel after the name, in order.
+    static func columns(_ side: String) -> [String] { d.stringArray(forKey: "columns." + side) ?? PanelColumn.standard }
+    static func setColumns(_ side: String, _ ids: [String]?) { d.set(ids, forKey: "columns." + side) }
+    static func columnWidths(_ side: String) -> [String: Double] {
+        d.dictionary(forKey: "columnWidths." + side) as? [String: Double] ?? [:]
+    }
+    static func setColumnWidths(_ side: String, _ widths: [String: Double]?) { d.set(widths, forKey: "columnWidths." + side) }
+
+    /// The side of a thumbnail in points.
+    static var thumbnailSize: CGFloat {
+        get {
+            let saved = d.double(forKey: "thumbnailSize")
+            return saved == 0 ? 96 : min(max(saved, 48), 256)
+        }
+        set {
+            d.set(Double(newValue), forKey: "thumbnailSize")
+            NotificationCenter.default.post(name: Theme.changed, object: nil)
+        }
+    }
+
     static var activeSide: String {
         get { d.string(forKey: "activeSide") ?? "left" }
         set { d.set(newValue, forKey: "activeSide") }
@@ -64,20 +88,158 @@ enum Settings {
 
 // MARK: - Theme
 
+/// The colours and fonts the user has chosen. Anything not chosen follows macOS, light and dark.
 enum Theme {
-    static let font = NSFont.systemFont(ofSize: 12)
-    static let smallFont = NSFont.systemFont(ofSize: 11)
-    static let rowHeight: CGFloat = 19
+    /// Sent after a colour or font was changed.
+    static let changed = Notification.Name("McCommanderThemeChanged")
 
-    static let text = NSColor.labelColor
-    static let marked = NSColor.systemRed
+    /// The colours that can be set, with their names in the settings.
+    enum Slot: String, CaseIterable {
+        case text, background, marked, cursor, header
+
+        var title: String {
+            switch self {
+            case .text: return "File names"
+            case .background: return "Background"
+            case .marked: return "Marked files"
+            case .cursor: return "Cursor"
+            case .header: return "Path line, active panel"
+            }
+        }
+
+        var standard: NSColor {
+            switch self {
+            case .text: return .labelColor
+            case .background: return .controlBackgroundColor
+            case .marked: return .systemRed
+            case .cursor, .header: return .controlAccentColor
+            }
+        }
+    }
+
+    /// A colour for the files that match a mask such as `*.swift;*.c`.
+    struct TypeRule {
+        var mask: String
+        var color: NSColor
+    }
+
+    private static let d = UserDefaults.standard
+    static let sizes: ClosedRange<Double> = 9...28
+
+    // Read once and kept: these are asked for with every cell that is drawn.
+    private(set) static var font = listFont()
+    /// The font of the viewer, the editor, the comparison, the terminal and the command line.
+    private(set) static var textFont = fixedFont()
+    static let smallFont = NSFont.systemFont(ofSize: 11)
+    private(set) static var rowHeight = height(of: font)
+    /// The height of a line in a table of text, such as the viewer for large files.
+    static var textRowHeight: CGFloat { max(height(of: textFont) - 2, 17) }
+    private static var colors = Dictionary(uniqueKeysWithValues: Slot.allCases.map { ($0, color(for: $0)) })
+    private static var rules = activeRules()
+
+    static var text: NSColor { colors[.text]! }
+    static var background: NSColor { colors[.background]! }
+    static var marked: NSColor { colors[.marked]! }
     static let dimmed = NSColor.secondaryLabelColor
-    static let headerActive = NSColor.controlAccentColor
+    static var headerActive: NSColor { colors[.header]! }
+    /// White or black, whichever can be read on the path line.
+    static var headerText: NSColor {
+        guard d.string(forKey: "color.header") != nil, let c = headerActive.usingColorSpace(.sRGB) else { return .white }
+        return 0.299 * c.redComponent + 0.587 * c.greenComponent + 0.114 * c.blueComponent > 0.6 ? .black : .white
+    }
     static let headerInactive = NSColor.unemphasizedSelectedContentBackgroundColor
-    static let cursorFill = NSColor.controlAccentColor.withAlphaComponent(0.22)
-    static let cursorBorder = NSColor.controlAccentColor
+    static var cursorFill: NSColor { colors[.cursor]!.withAlphaComponent(0.22) }
+    static var cursorBorder: NSColor { colors[.cursor]! }
     static let cursorBorderInactive = NSColor.tertiaryLabelColor
     static let bar = NSColor.windowBackgroundColor
+
+    /// The colour of a file name in a panel.
+    static func color(of item: FileItem, marked isMarked: Bool) -> NSColor {
+        if isMarked { return marked }
+        if !item.isBrowsable, !rules.isEmpty, let rule = rules.first(where: { $0.0.matches(item.name) }) { return rule.1 }
+        return item.isHidden ? dimmed : text
+    }
+
+    // MARK: What is saved
+
+    static func family(text: Bool) -> String { d.string(forKey: text ? "font.text" : "font.list") ?? "" }
+    static func size(text: Bool) -> Double {
+        let saved = d.double(forKey: text ? "fontSize.text" : "fontSize.list")
+        return saved == 0 ? 12 : min(max(saved, sizes.lowerBound), sizes.upperBound)
+    }
+
+    /// An empty family is the standard font of macOS.
+    static func setFont(family: String, size: Double, text: Bool) {
+        d.set(family.isEmpty ? nil : family, forKey: text ? "font.text" : "font.list")
+        d.set(size, forKey: text ? "fontSize.text" : "fontSize.list")
+        reload()
+    }
+
+    static func color(for slot: Slot) -> NSColor {
+        d.string(forKey: "color." + slot.rawValue).flatMap(color(hex:)) ?? slot.standard
+    }
+
+    static func setColor(_ color: NSColor?, for slot: Slot) {
+        d.set(color.flatMap(hex), forKey: "color." + slot.rawValue)
+        reload()
+    }
+
+    static var typeRules: [TypeRule] {
+        get {
+            (d.array(forKey: "typeColors") as? [[String]] ?? []).compactMap { pair in
+                guard pair.count == 2, let color = color(hex: pair[1]) else { return nil }
+                return TypeRule(mask: pair[0], color: color)
+            }
+        }
+        set {
+            d.set(newValue.map { [$0.mask, hex($0.color) ?? "808080"] }, forKey: "typeColors")
+            reload()
+        }
+    }
+
+    static func reset() {
+        for key in ["font.text", "font.list", "fontSize.text", "fontSize.list", "typeColors"] + Slot.allCases.map({ "color." + $0.rawValue }) {
+            d.removeObject(forKey: key)
+        }
+        reload()
+    }
+
+    private static func reload() {
+        font = listFont()
+        textFont = fixedFont()
+        rowHeight = height(of: font)
+        colors = Dictionary(uniqueKeysWithValues: Slot.allCases.map { ($0, color(for: $0)) })
+        rules = activeRules()
+        NotificationCenter.default.post(name: changed, object: nil)
+    }
+
+    /// A rule without a mask would match every file, so it does not count.
+    private static func activeRules() -> [(WildcardMask, NSColor)] {
+        typeRules.filter { !$0.mask.trimmingCharacters(in: .whitespaces).isEmpty }.map { (WildcardMask($0.mask), $0.color) }
+    }
+
+    private static func listFont() -> NSFont { named(family(text: false), size(text: false)) ?? .systemFont(ofSize: size(text: false)) }
+    private static func fixedFont() -> NSFont {
+        named(family(text: true), size(text: true)) ?? .monospacedSystemFont(ofSize: size(text: true), weight: .regular)
+    }
+
+    private static func named(_ family: String, _ size: Double) -> NSFont? {
+        family.isEmpty ? nil : NSFontManager.shared.font(withFamily: family, traits: [], weight: 5, size: size)
+    }
+
+    private static func height(of font: NSFont) -> CGFloat { max(ceil(font.ascender - font.descender + font.leading) + 4, 17) }
+
+    private static func hex(_ color: NSColor) -> String? {
+        guard let c = color.usingColorSpace(.sRGB) else { return nil }
+        return [c.redComponent, c.greenComponent, c.blueComponent]
+            .map { String(format: "%02X", Int((min(max($0, 0), 1) * 255).rounded())) }.joined()
+    }
+
+    private static func color(hex: String) -> NSColor? {
+        guard hex.count == 6, let value = Int(hex, radix: 16) else { return nil }
+        return NSColor(srgbRed: CGFloat(value >> 16 & 0xFF) / 255, green: CGFloat(value >> 8 & 0xFF) / 255,
+                       blue: CGFloat(value & 0xFF) / 255, alpha: 1)
+    }
 
     /// A colour with a light and a dark variant, given as 0xRRGGBB.
     private static func dynamic(_ light: Int, _ dark: Int) -> NSColor {
@@ -139,6 +301,19 @@ enum Dialogs {
         }
         guard alert.runModal() == .alertFirstButtonReturn else { return nil }
         return field.stringValue
+    }
+
+    /// Asks for a password. Returns nil when cancelled.
+    static func password(title: String, message: String) -> String? {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
+        alert.accessoryView = field
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        return alert.runModal() == .alertFirstButtonReturn ? field.stringValue : nil
     }
 
     static func confirm(title: String, message: String = "", okTitle: String, destructive: Bool = false) -> Bool {

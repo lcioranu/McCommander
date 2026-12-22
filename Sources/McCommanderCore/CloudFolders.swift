@@ -38,6 +38,14 @@ public struct CloudFolder: Equatable {
         return known[raw] ?? raw
     }
 
+    /// False for a file whose contents are only in the cloud: reading it would download it. Also false when there
+    /// is no such file.
+    public static func isOnThisMac(_ file: URL) -> Bool {
+        var st = stat()
+        let dataless: UInt32 = 0x4000_0000   // SF_DATALESS
+        return stat(file.path, &st) == 0 && st.st_flags & dataless == 0
+    }
+
     private static func isFolder(_ url: URL) -> Bool {
         var isDirectory: ObjCBool = false
         return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue

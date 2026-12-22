@@ -96,7 +96,7 @@ final class MultiRenameWindowController: NSWindowController, NSTableViewDataSour
         }
         for field in [nameField, extField, searchField, replaceField, startField, stepField, digitsField] {
             field.delegate = self
-            field.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+            field.font = Theme.textFont
         }
         for field in [startField, stepField, digitsField] { field.widthAnchor.constraint(equalToConstant: 48).isActive = true }
         for box in [regexBox, caseBox] {

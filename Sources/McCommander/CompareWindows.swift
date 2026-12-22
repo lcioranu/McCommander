@@ -231,7 +231,7 @@ final class CompareWindowController: NSWindowController, NSWindowDelegate, NSTab
     private var toRightButton: NSButton!
     private var toLeftButton: NSButton!
     private var saveButtons: [NSButton] = []
-    private let font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+    private let font = Theme.textFont
 
     private static func read(_ url: URL) -> Side {
         let data = (try? Data(contentsOf: url)) ?? Data()
@@ -310,7 +310,7 @@ final class CompareWindowController: NSWindowController, NSWindowDelegate, NSTab
         }
         table.headerView = nil
         table.style = .plain
-        table.rowHeight = 17
+        table.rowHeight = Theme.textRowHeight
         table.intercellSpacing = NSSize(width: 0, height: 0)
         table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
         table.allowsMultipleSelection = false

@@ -86,14 +86,19 @@ System Settings › Keyboard. Help › Keyboard Shortcuts lists all keys.
 ## Archives, servers, compare and synchronise
 
 - **Archives as folders.** Enter on a zip, jar, tar, tgz, 7z, rar or iso opens it like a folder:
-  F3 views a file, F5 copies files out. In a zip, F5 from a folder on the Mac also adds files and F8 deletes
-  entries. Other archive types are read-only; pack a new one with ⌥F5.
+  F3 views a file, F5 copies files out. F5 from a folder on the Mac also adds files and F8 deletes entries, in
+  zip, jar, tar, tgz, tar.bz2, tar.xz, 7z and cpio; rar and iso can only be read. Apart from zip and jar, the whole
+  archive is written again for every change, which takes a while when it is large.
 - **Administrator.** Commands › Restart as Administrator starts the app again as root, for files your own
   account may not touch. The window title says so. Quit and reopen to go back.
-- **SFTP.** Commands › Connect to SFTP Server (⌘K), or type `sftp://user@host/folder` in the path line.
+- **SFTP.** Commands › Connect to Server (⌘K), or type `sftp://user@host/folder` in the path line.
   It uses the `ssh` and `sftp` tools of macOS, so keys, the SSH agent and `~/.ssh/config` work as in the
   terminal. A password is asked for when the server wants one and is never stored. F3, F4 (every save sends
   the file back), F5, F6, F7, F8 and ⇧F6 work on a server; a server has no trash.
+- **FTP and FTPS.** Commands › Connect to Server (⌘K), or type `ftp://user@host/folder` or
+  `ftps://user@host/folder` in the path line. It uses the `curl` of macOS. Plain FTP sends the password and the
+  files unencrypted; use FTPS or SFTP where the server offers it. The password is kept in memory until you
+  disconnect or quit. The same keys work as with SFTP.
 - **Compare and merge** (⇧F3): mark two items in one panel, or put the cursor on one item in each panel.
   Two folders open in the folder comparison. A file in an archive or on a server is compared as a read-only
   copy. For two files, differences are coloured and the changed characters are marked; ⌘→ and ⌘← copy a
@@ -121,7 +126,14 @@ System Settings › Keyboard. Help › Keyboard Shortcuts lists all keys.
   `shasum`; Verify Checksum File checks them.
 - **Background transfers**: a copy or move between folders on the Mac has a Background button. It then runs in
   Commands › Background Transfers, where it can be paused and stopped, and other work goes on.
-- **Saved servers**: the SFTP dialog lists the servers you connected to. Passwords are never saved.
+- **Saved servers**: the Connect to Server dialog lists the servers you connected to. Passwords are never saved.
+- **Three views per panel**: a list with columns (⌥⌘1), brief with only names in several columns (⌥⌘2), and
+  thumbnails (⌥⌘3). Files that are only in the cloud show their icon, so nothing is downloaded for a thumbnail.
+- **Columns**: right-click the column titles, or Show › Columns of This Panel, to choose from thirteen columns, for
+  example kind, date created, owner, Finder tags or picture size. Drag a title to move it. Each panel has its
+  own set. Sorting works by name, extension, size and date.
+- **Colours and fonts** (Configuration › Colours and Fonts): fonts of the file list and of text windows, the colours
+  of the panels, and a colour for file types such as `*.jpg;*.png`.
 - **Customise** (⌘,): change the shortcut of any menu command, and choose and order the toolbar buttons.
   Function keys that the main window handles itself (F2 … F9) keep working next to a new shortcut.
 
@@ -140,7 +152,7 @@ System Settings › Keyboard. Help › Keyboard Shortcuts lists all keys.
 
 ## Not built yet
 
-FTP, brief and thumbnail views, custom columns, colours and fonts settings, writing into archives other than zip.
+Sorting by the added columns, creating folders or renaming inside archives, and copying straight from one server to another.
 
 ## Licence
 

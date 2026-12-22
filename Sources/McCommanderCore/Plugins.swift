@@ -88,9 +88,10 @@ public enum PluginManager {
     }
 }
 
-/// A place that is not on this Mac's disk: an SFTP server, or whatever a plugin shows.
+/// A place that is not on this Mac's disk: an SFTP or FTP server, or whatever a plugin shows.
 public enum RemoteStore: Hashable {
     case sftp(RemoteHost)
+    case ftp(FTPHost)
     case plugin(Plugin)
 
     public typealias Entry = (path: String, isDirectory: Bool)
@@ -99,6 +100,7 @@ public enum RemoteStore: Hashable {
     public var label: String {
         switch self {
         case .sftp(let host): return host.spec
+        case .ftp(let host): return host.host.spec
         case .plugin(let plugin): return plugin.name
         }
     }
@@ -106,6 +108,7 @@ public enum RemoteStore: Hashable {
     public func url(_ path: String) -> URL {
         switch self {
         case .sftp(let host): return host.url(path)
+        case .ftp(let host): return host.url(path)
         case .plugin(let plugin): return plugin.url(path)
         }
     }
@@ -113,7 +116,7 @@ public enum RemoteStore: Hashable {
     /// Whether the place supports `get`, `put`, `mkdir`, `delete` or `rename`.
     public func can(_ ability: String) -> Bool {
         switch self {
-        case .sftp: return true
+        case .sftp, .ftp: return true
         case .plugin(let plugin): return plugin.abilities.contains(ability)
         }
     }
@@ -126,6 +129,8 @@ public enum RemoteStore: Hashable {
         switch self {
         case .sftp(let host):
             return try SFTP.list(host, path, showHidden: showHidden)
+        case .ftp(let host):
+            return try FTP.list(host, path, showHidden: showHidden)
         case .plugin(let plugin):
             let output = try plugin.call(["list", path])
             guard let rows = try? JSONSerialization.jsonObject(with: Data(output.utf8)) as? [[String: Any]] else {
@@ -160,6 +165,8 @@ public enum RemoteStore: Hashable {
         switch self {
         case .sftp(let host):
             return try SFTP.download(host, entries.map(\.path), to: folder)
+        case .ftp(let host):
+            return try FTP.download(host, entries, to: folder)
         case .plugin(let plugin):
             try require("get", "copying files out")
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -184,6 +191,8 @@ public enum RemoteStore: Hashable {
         switch self {
         case .sftp(let host):
             try SFTP.upload(host, files, to: folder)
+        case .ftp(let host):
+            try FTP.upload(host, files, to: folder)
         case .plugin(let plugin):
             try require("put", "adding files")
             func send(_ file: URL, into folder: String) throws {
@@ -208,6 +217,7 @@ public enum RemoteStore: Hashable {
     public func upload(_ file: URL, as path: String) throws {
         switch self {
         case .sftp(let host): try SFTP.upload(host, file, as: path)
+        case .ftp(let host): try FTP.upload(host, file, as: path)
         case .plugin(let plugin):
             try require("put", "adding files")
             try plugin.call(["put", file.path, path])
@@ -217,6 +227,7 @@ public enum RemoteStore: Hashable {
     public func makeFolder(_ path: String) throws {
         switch self {
         case .sftp(let host): try SFTP.makeFolder(host, path)
+        case .ftp(let host): try FTP.makeFolder(host, path)
         case .plugin(let plugin):
             try require("mkdir", "creating folders")
             try plugin.call(["mkdir", path])
@@ -226,6 +237,7 @@ public enum RemoteStore: Hashable {
     public func rename(_ path: String, to newPath: String) throws {
         switch self {
         case .sftp(let host): try SFTP.rename(host, path, to: newPath)
+        case .ftp(let host): try FTP.rename(host, path, to: newPath)
         case .plugin(let plugin):
             try require("rename", "renaming")
             try plugin.call(["rename", path, newPath])
@@ -236,6 +248,7 @@ public enum RemoteStore: Hashable {
     public func delete(_ entries: [Entry]) throws {
         switch self {
         case .sftp(let host): try SFTP.delete(host, entries)
+        case .ftp(let host): try FTP.delete(host, entries)
         case .plugin(let plugin):
             try require("delete", "deleting")
             for entry in entries { try plugin.call([entry.isDirectory ? "rmdir" : "delete", entry.path]) }

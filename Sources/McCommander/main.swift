@@ -7,6 +7,23 @@ if ProcessInfo.processInfo.environment["MCCOMMANDER_ASKPASS"] != nil {
 }
 
 SFTP.askpass = Bundle.main.executablePath
+// FTP asks its questions here: the work runs in the background, the dialog on the main thread.
+FTP.askPassword = { host in
+    DispatchQueue.main.sync {
+        Dialogs.password(title: "Password for \(host.host.spec)",
+                         message: host.secure ? "The connection is encrypted. The password is not stored."
+                             : "This is plain FTP: the password is sent unencrypted. It is not stored.")
+    }
+}
+FTP.confirmCertificate = { host in
+    DispatchQueue.main.sync {
+        Dialogs.confirm(title: "The certificate of \(host.host.host) cannot be verified",
+                        message: "Many FTP servers use a certificate of their own making. The connection is encrypted, but "
+                            + "nothing proves that this is the right server. Go on only if you know the server and trust the network. "
+                            + "This is asked again after you disconnect or quit.",
+                        okTitle: "Connect Anyway", destructive: true)
+    }
+}
 // Development aid: extra ssh arguments, separated by spaces, for a test server.
 if let extra = ProcessInfo.processInfo.environment["MCCOMMANDER_SSH_OPTIONS"] {
     SFTP.extraOptions = extra.split(separator: " ").map(String.init)

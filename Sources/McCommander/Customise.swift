@@ -131,7 +131,7 @@ enum Shortcuts {
 
 // MARK: - Customise window
 
-/// Lets the user change the shortcuts of the menu commands and choose the buttons of the toolbar.
+/// Lets the user change the shortcuts of the menu commands, the buttons of the toolbar, and the colours and fonts.
 final class CustomiseWindowController: NSWindowController, NSTableViewDataSource, NSTableViewDelegate, NSWindowDelegate {
     private var commands = Shortcuts.commands()
     private let shortcutTable = NSTableView()
@@ -148,7 +148,8 @@ final class CustomiseWindowController: NSWindowController, NSTableViewDataSource
     private let toolbarTable = NSTableView()
     private let onToolbarChange: () -> Void
 
-    init(catalog: [ToolbarEntry], defaultLayout: [String], onToolbarChange: @escaping () -> Void) {
+    init(catalog: [ToolbarEntry], defaultLayout: [String], page: String = "shortcuts",
+         onToolbarChange: @escaping () -> Void) {
         self.catalog = catalog
         self.defaultLayout = defaultLayout
         self.onToolbarChange = onToolbarChange
@@ -165,6 +166,11 @@ final class CustomiseWindowController: NSWindowController, NSTableViewDataSource
         second.view = toolbarPane()
         tabs.addTabViewItem(first)
         tabs.addTabViewItem(second)
+        let third = NSTabViewItem(identifier: "appearance")
+        third.label = "Colours and Fonts"
+        third.view = AppearancePane()
+        tabs.addTabViewItem(third)
+        tabs.selectTabViewItem(withIdentifier: page)
         let content = NSView()
         content.pin(tabs, insets: NSEdgeInsets(top: 10, left: 10, bottom: 10, right: 10))
         window.contentView = content

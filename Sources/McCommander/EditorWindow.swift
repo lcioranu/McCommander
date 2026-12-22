@@ -35,7 +35,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSText
     private let textView: NSTextView
     private let statusLabel = NSTextField(labelWithString: "")
     private let colorBox = NSButton(checkboxWithTitle: "Syntax colours", target: nil, action: nil)
-    private let font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+    private let font = Theme.textFont
     private var language: SyntaxLanguage?
     private var encoding = String.Encoding.utf8
     private var loadedDate: Date?

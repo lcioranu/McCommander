@@ -35,13 +35,20 @@ Apple Developer account and are set up once per Mac:
    people who download the app never need it. `xcrun notarytool history --keychain-profile McCommander`
    prints a list, perhaps empty, when the credentials are saved.
 
-When both are present `./release.sh` sends the build to Apple, waits for the answer and attaches the ticket
-to the app before it makes the zip. When one is missing it says so and releases a build signed for local use.
+`./release.sh` sends the build to Apple, waits for the answer, attaches the ticket to the app, makes the zip
+and checks the unpacked copy before it publishes anything. When the certificate or the credentials are missing
+it stops before it changes anything.
+
+When Apple refuses the build, or the check fails, nothing is published, but the release commit and its tag
+exist on this Mac. Undo them, fix the cause and run the script again:
+
+    git tag -d vX.Y.Z
+    git reset --hard HEAD~1     # only when the last commit is "Release vX.Y.Z"
 
 To notarise a build without making a release:
 
     ./build.sh
-    ditto -c -k --keepParent build/McCommander.app /tmp/McCommander.zip
+    ditto -c -k --norsrc --noextattr --keepParent build/McCommander.app /tmp/McCommander.zip
     xcrun notarytool submit /tmp/McCommander.zip --keychain-profile McCommander --wait
     xcrun stapler staple build/McCommander.app
     spctl -a -vv build/McCommander.app      # says "source=Notarized Developer ID" when it worked

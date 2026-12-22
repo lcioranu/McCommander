@@ -24,9 +24,15 @@ public final class ArchiveIndex {
         var size: Int64
         var modified: Date
         var mode: UInt16
+        /// For a hard link: the path in the archive that holds the data.
+        var hardLink: String?
     }
 
-    private var entries: [String: Entry] = [:]
+    private(set) var entries: [String: Entry] = [:]
+    /// Folders that have no entry of their own; they show because something is stored below them.
+    private(set) var impliedFolders = Set<String>()
+    /// Whether the paths are stored as `./path`.
+    private(set) var usesDotPrefix = false
     private var children: [String: [String]] = [:]
 
     private static var cache: [String: (stamp: String, index: ArchiveIndex)] = [:]
@@ -55,6 +61,7 @@ public final class ArchiveIndex {
             var prefix = ""
             if name.hasPrefix("./") {
                 prefix = "./"
+                usesDotPrefix = true
                 name.removeFirst(2)
             } else if name.hasPrefix("/") {
                 prefix = "/"
@@ -64,13 +71,15 @@ public final class ArchiveIndex {
             if parts.isEmpty || parts.contains("..") || parts == ["."] { continue }
             let path = parts.joined(separator: "/")
             add(Entry(path: path, prefix: prefix, isDirectory: isDirectory, isSymlink: line.type == "l",
-                      size: line.size, modified: line.modified, mode: line.mode))
+                      size: line.size, modified: line.modified, mode: line.mode,
+                      hardLink: line.link.map { $0.hasPrefix("./") ? String($0.dropFirst(2)) : $0 }))
         }
     }
 
     private func add(_ entry: Entry) {
         let known = entries[entry.path]
         entries[entry.path] = entry
+        impliedFolders.remove(entry.path)
         if known != nil { return }
         let parent = (entry.path as NSString).deletingLastPathComponent
         children[parent, default: []].append((entry.path as NSString).lastPathComponent)
@@ -78,6 +87,7 @@ public final class ArchiveIndex {
         if !parent.isEmpty && entries[parent] == nil {
             add(Entry(path: parent, prefix: entry.prefix, isDirectory: true, isSymlink: false, size: 0,
                       modified: entry.modified, mode: 0o755))
+            impliedFolders.insert(parent)
         }
     }
 

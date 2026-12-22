@@ -47,11 +47,16 @@ public enum Archiver {
 
     /// Archives that files can be added to and deleted from while they are open as a folder.
     public static func isWritable(_ archive: URL) -> Bool {
+        isZip(archive) || rewriteOptions(archive) != nil
+    }
+
+    private static func isZip(_ archive: URL) -> Bool {
         ["zip", "jar"].contains(archive.pathExtension.lowercased())
     }
 
-    /// Adds files and folders to the folder `inner` of a zip archive. Entries with the same name are replaced.
+    /// Adds files and folders to the folder `inner` of an archive. Entries with the same name are replaced.
     public static func add(_ sources: [URL], to archive: URL, inner: String) throws {
+        guard isZip(archive) else { return try rewrite(archive, adding: sources, inner: inner) }
         // zip stores paths as they are given, so the files are reached through links laid out like the archive.
         let stage = FileManager.default.temporaryDirectory
             .appendingPathComponent("McCommander/zip-\(UUID().uuidString)", isDirectory: true)
@@ -67,8 +72,9 @@ public enum Archiver {
         try run("/usr/bin/zip", ["-r", "-q", archive.path] + names, in: stage)
     }
 
-    /// Deletes entries from a zip archive. `paths` are paths inside the archive.
+    /// Deletes entries from an archive. `paths` are paths inside the archive.
     public static func remove(_ paths: [(path: String, isDirectory: Bool)], from archive: URL) throws {
+        guard isZip(archive) else { return try rewrite(archive, removing: paths.map(\.path)) }
         func literal(_ text: String) -> String {
             var out = ""
             for character in text {

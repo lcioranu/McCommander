@@ -83,7 +83,7 @@ final class CodePreviewView: NSView {
         var text = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
         if cutOff { text += "\n\n… only the first \(Format.size(Int64(Self.limit))) is shown. F3 shows more." }
 
-        let font = textView.font ?? NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+        let font = textView.font ?? Theme.textFont
         full = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: Theme.text])
         let string = text as NSString
         lineRanges = []
@@ -121,7 +121,7 @@ final class CodePreviewView: NSView {
     /// Puts the lines that are not collapsed into the text view.
     private func rebuild(keepPosition: Bool = false) {
         let origin = scroll.contentView.bounds.origin
-        let font = textView.font ?? NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+        let font = textView.font ?? Theme.textFont
         let result = NSMutableAttributedString()
         shown = []
         var line = 0

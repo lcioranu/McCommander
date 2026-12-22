@@ -5,6 +5,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+- FTP: Connect to Server (⌘K) now also takes FTP and FTPS (FTP with encryption) servers, or type
+  `ftp://user@host/folder` in the path line. Copying, viewing, editing, renaming and deleting work as on an
+  SFTP server. The password is asked for when it is needed and never stored; a certificate that cannot be
+  verified is asked about.
+- Brief view (⌥⌘2): names only, in several columns. Thumbnails (⌥⌘3): a picture of every file. ⌥⌘1 goes back
+  to the list with columns. Each panel remembers its view.
+- Columns: right-click the column titles to choose them, drag a title to move it. New ones: kind, date created,
+  added and last opened, owner, group, permissions as a number, Finder tags, and picture size in pixels.
+- Colours and fonts (Configuration › Colours and Fonts): the font of the file list and of text windows, the
+  colours of names, background, marks, cursor and path line, a colour per file type, and the size of thumbnails.
+- Archives: files can be added to and deleted from tar, tgz, tar.bz2, tar.xz, 7z and cpio archives, as
+  in zip before. The old archive is replaced only after the new one is complete.
+
+### Fixed
+- The downloaded app opens whichever tool unpacks the zip. Unpacked with some tools, such as `unzip` in the
+  terminal, 0.1.2 had a broken signature.
+
 ## [0.1.2] - 2026-12-20
 
 ### Added

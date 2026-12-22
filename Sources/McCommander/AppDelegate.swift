@@ -20,6 +20,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let environment = ProcessInfo.processInfo.environment
         guard let path = environment["MCCOMMANDER_SNAPSHOT"] else { return }
         let actions = (environment["MCCOMMANDER_ACTIONS"] ?? "").split(separator: ",").map(String.init)
+        // MCCOMMANDER_SNAPSHOT_DELAY=<seconds> waits longer, for content that loads slowly (the preview panel).
+        // A timer, because it also runs while one of the actions has a dialog open.
+        let wait = Double(environment["MCCOMMANDER_SNAPSHOT_DELAY"] ?? "") ?? 1.5
+        let timer = Timer(timeInterval: 1 + wait, repeats: false) { _ in
+            if let view = self.main.window?.contentView?.superview,
+               let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                view.cacheDisplay(in: view.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+            }
+            for (index, window) in NSApp.windows.filter({ $0.isVisible && $0 !== self.main.window }).enumerated() {
+                if let view = window.contentView?.superview, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                    view.cacheDisplay(in: view.bounds, to: rep)
+                    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path + ".\(index).png"))
+                }
+            }
+            FileHandle.standardError.write(Data(("windows: " + NSApp.windows.filter(\.isVisible).map(\.title)
+                .joined(separator: " | ") + "\nplugins: "
+                + PluginManager.all().map(\.name).joined(separator: ", ") + "\n").utf8))
+            // A dialog that is still open would hold up a normal quit.
+            if NSApp.modalWindow != nil { exit(0) }
+            NSApp.terminate(nil)
+        }
+        for mode in [RunLoop.Mode.common, .modalPanel] { RunLoop.main.add(timer, forMode: mode) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
             var terminalDelay = 1.5
             for action in actions {
@@ -41,10 +64,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     NSApp.postEvent(event, atStart: false)
                     continue
                 }
+                // press:<hex> is one key by its character, for example press:F703 for the right arrow.
+                if action.hasPrefix("press:"), let code = UInt32(action.dropFirst(6), radix: 16), let scalar = UnicodeScalar(code),
+                   let window = self.main.window,
+                   let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                                windowNumber: window.windowNumber, context: nil, characters: String(scalar),
+                                                charactersIgnoringModifiers: String(scalar), isARepeat: false, keyCode: 0) {
+                    window.firstResponder?.keyDown(with: event)
+                    continue
+                }
                 if action.hasPrefix("type:") {
                     // Runs after the posted key events, so a window they open is in front by then.
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                        (NSApp.keyWindow?.firstResponder as? NSTextView)?.insertText(String(action.dropFirst(5)),
+                            (NSApp.keyWindow?.firstResponder as? NSTextView)?.insertText(String(action.dropFirst(5)),
                                                                                        replacementRange: NSRange(location: 0, length: 0))
                     }
                     continue
@@ -65,25 +97,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 let selector = Selector(action)
                 if self.main.responds(to: selector) { self.main.perform(selector) }
-            }
-            // MCCOMMANDER_SNAPSHOT_DELAY=<seconds> waits longer, for content that loads slowly (the preview panel).
-            let wait = Double(environment["MCCOMMANDER_SNAPSHOT_DELAY"] ?? "") ?? 1.5
-            DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
-                if let view = self.main.window?.contentView?.superview,
-                   let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
-                    view.cacheDisplay(in: view.bounds, to: rep)
-                    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
-                }
-                for (index, window) in NSApp.windows.filter({ $0.isVisible && $0 !== self.main.window }).enumerated() {
-                    if let view = window.contentView?.superview, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
-                        view.cacheDisplay(in: view.bounds, to: rep)
-                        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path + ".\(index).png"))
-                    }
-                }
-                FileHandle.standardError.write(Data(("windows: " + NSApp.windows.filter(\.isVisible).map(\.title)
-                    .joined(separator: " | ") + "\nplugins: "
-                    + PluginManager.all().map(\.name).joined(separator: ", ") + "\n").utf8))
-                NSApp.terminate(nil)
             }
         }
     }
@@ -242,7 +255,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             add(m, "Branch View (All Files of the Subfolders)", #selector(MainWindowController.toggleBranchView), "b", .control)
             add(m, "Background Transfers", #selector(MainWindowController.showTransfers))
             m.addItem(.separator())
-            add(m, "Connect to SFTP Server…", #selector(MainWindowController.connectToServer), "k", .command)
+            add(m, "Connect to Server…", #selector(MainWindowController.connectToServer), "k", .command)
             add(m, "Disconnect from Servers", #selector(MainWindowController.disconnectServers))
             add(m, "Plugins…", #selector(MainWindowController.showPlugins), "p", .command)
             m.addItem(.separator())
@@ -260,6 +273,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             add(m, "Detach Terminal to a Window", #selector(MainWindowController.detachTerminal), "t", [.control, .shift])
         }
         menu("Show") { m in
+            add(m, "Full View", #selector(MainWindowController.viewFull), "1", [.command, .option])
+            add(m, "Brief View", #selector(MainWindowController.viewBrief), "2", [.command, .option])
+            add(m, "Thumbnails", #selector(MainWindowController.viewThumbnails), "3", [.command, .option])
+            add(m, "Columns of This Panel…", #selector(MainWindowController.chooseColumns))
+            m.addItem(.separator())
             add(m, "Sort by Name", #selector(MainWindowController.sortByName), functionKey(3), .control)
             add(m, "Sort by Extension", #selector(MainWindowController.sortByExtension), functionKey(4), .control)
             add(m, "Sort by Date", #selector(MainWindowController.sortByDate), functionKey(5), .control)
@@ -281,6 +299,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             add(m, "Next Tab", #selector(MainWindowController.nextTab), "\t", .control)
         }
         menu("Configuration") { m in
+            add(m, "Colours and Fonts…", #selector(MainWindowController.customiseAppearance))
             add(m, "Typing Letters Starts Quick Search", #selector(MainWindowController.toggleQuickSearchMode))
         }
         menu("Window") { m in

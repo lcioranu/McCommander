@@ -10,7 +10,7 @@ final class LargeViewerWindowController: NSWindowController, NSTableViewDataSour
     private let caseBox = NSButton(checkboxWithTitle: "Match case", target: nil, action: nil)
     private let goField = NSTextField(string: "")
     private let statusLabel = NSTextField(labelWithString: "")
-    private let font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+    private let font = Theme.textFont
     private var closed = false
     private var searching = false
     /// Where the last hit was, so "next" carries on after it.
@@ -62,7 +62,7 @@ final class LargeViewerWindowController: NSWindowController, NSTableViewDataSour
         }
         table.headerView = nil
         table.style = .plain
-        table.rowHeight = 17
+        table.rowHeight = Theme.textRowHeight
         table.intercellSpacing = NSSize(width: 0, height: 0)
         table.focusRingType = .none
         table.dataSource = self

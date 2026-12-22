@@ -36,6 +36,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PanelDel
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             self?.handleFunctionKey(event) == true ? nil : event
         }
+        NotificationCenter.default.addObserver(forName: Theme.changed, object: nil, queue: .main) { [weak self] _ in
+            self?.commandField.font = Theme.textFont
+            self?.promptLabel.font = Theme.font
+        }
         DispatchQueue.main.async {
             self.split.setPosition(self.split.bounds.width / 2, ofDividerAt: 0)
             self.active.focus()
@@ -132,12 +136,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PanelDel
             ("character.cursor.ibeam", "Multi-rename: rename many files from a pattern (⌃M)", #selector(multiRename)),
             ("doc.text.magnifyingglass", "Compare two files or two folders, and merge them (⇧F3)", #selector(compareFiles)),
             ("arrow.triangle.2.circlepath", "Synchronise the two folders (⇧⌘S)", #selector(synchroniseFolders)),
-            ("network", "Connect to an SFTP server (⌘K)", #selector(connectToServer)),
+            ("network", "Connect to a server: SFTP or FTP (⌘K)", #selector(connectToServer)),
             ("puzzlepiece.extension", "Plugins: databases and more (⌘P)", #selector(showPlugins)),
             ("arrow.left.arrow.right", "Swap panels (⌘U)", #selector(swapPanels)),
             ("equal.square", "Match: the other panel shows this panel's folder (⌘=)", #selector(targetEqualsSource)),
             ("eye", "Show hidden files (⇧⌘.)", #selector(toggleHidden)),
             ("rectangle.righthalf.inset.filled", "Quick view (⌃Q)", #selector(toggleQuickView)),
+            ("list.bullet", "Full view: a list with columns (⌥⌘1)", #selector(viewFull)),
+            ("rectangle.split.3x1", "Brief view: names in several columns (⌥⌘2)", #selector(viewBrief)),
+            ("square.grid.2x2", "Thumbnails (⌥⌘3)", #selector(viewThumbnails)),
+            ("tablecells", "Choose the columns of the panel", #selector(chooseColumns)),
+            ("paintpalette", "Colours and fonts", #selector(customiseAppearance)),
             ("star", "Directory hotlist (⌃D)", #selector(showHotlist)),
             ("terminal", "Open Terminal here", #selector(openTerminal)),
             ("terminal.fill", "Terminal in the other panel (⌃T)", #selector(toggleTerminalPanel)),
@@ -202,7 +211,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PanelDel
         promptLabel.lineBreakMode = .byTruncatingHead
         promptLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         promptLabel.setContentHuggingPriority(.required, for: .horizontal)
-        commandField.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+        commandField.font = Theme.textFont
         commandField.delegate = self
         commandField.focusRingType = .none
         commandField.placeholderString = "Command line"
@@ -437,7 +446,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PanelDel
         var command = "HOME=/var/root"
         for panel in [left, right] {
             let path = panel.currentURL.path
-            let local = !path.hasPrefix(RemoteHost.root) && !path.hasPrefix(Plugin.root)
+            let local = !Location.isRemote(path)
             command += " MCCOMMANDER_START_\(panel.side.uppercased())=" + quote(local ? path : "/")
         }
         command += " " + quote(executable) + " > /dev/null 2>&1 &"
@@ -604,7 +613,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PanelDel
             return true
         case .archive:
             Dialogs.info("\(what) is not possible inside an archive",
-                         "Archives are opened for reading. Copy files out with F5, or pack new files with ⌥F5.")
+                         "Copy files out with F5, change them, and copy them back in. F8 deletes entries.")
         case .remote:
             Dialogs.info("\(what) is not possible here", "This command works only in folders on this Mac.")
         }
@@ -675,9 +684,25 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PanelDel
     @objc func showTransfers() { TransferCenter.shared.showWindow(nil) }
 
     @objc func customise() {
-        WindowKeeper.show(CustomiseWindowController(catalog: Self.toolbarCatalog, defaultLayout: Self.toolbarDefault) { [weak self] in
+        openCustomise(page: "shortcuts")
+    }
+
+    @objc func customiseAppearance() { openCustomise(page: "appearance") }
+
+    private func openCustomise(page: String) {
+        WindowKeeper.show(CustomiseWindowController(catalog: Self.toolbarCatalog, defaultLayout: Self.toolbarDefault, page: page) { [weak self] in
             self?.fillToolbar()
         })
+    }
+
+    @objc func viewFull() { active.setViewMode(.full) }
+    @objc func viewBrief() { active.setViewMode(.brief) }
+    @objc func viewThumbnails() { active.setViewMode(.thumbnails) }
+
+    @objc func chooseColumns() {
+        guard ready else { return }
+        active.setViewMode(.full)
+        active.showColumnMenu()
     }
 
     private func algorithmPopup(selected: Checksum.Algorithm = .sha256) -> NSPopUpButton {
@@ -783,8 +808,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PanelDel
 
         case (_, .archive):
             Dialogs.info("Files cannot be added to this archive here",
-                         "Files on this Mac can be copied into a .zip archive. Other archives are opened for reading: "
-                             + "mark the files and pack them with ⌥F5.")
+                         "Files on this Mac can be copied into zip, jar, tar, tgz, tar.bz2, tar.xz, 7z and cpio archives. "
+                             + "Others, such as rar and iso, can only be read.")
 
         case (.local, .local):
             let operation = FileOperation(kind: kind, sources: items.map(\.url), destination: target,
@@ -792,7 +817,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PanelDel
             run(operation, title: "\(verb) \(what)", background: true) { _ in then?() }
 
         case (.archive, .local) where kind == .move:
-            Dialogs.info("Files cannot be moved out of an archive", "Archives are opened for reading. Copy them out with F5.")
+            Dialogs.info("Files cannot be moved out of an archive", "Copy them out with F5, then delete them in the archive with F8.")
 
         case (.archive, .local), (.remote, .local):
             // The files come into a temporary folder first, then move to the target with the usual overwrite questions.
@@ -883,16 +908,27 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PanelDel
     @objc func connectToServer() {
         guard ready else { return }
         let alert = NSAlert()
-        alert.messageText = "Connect to an SFTP server:"
+        alert.messageText = "Connect to a server:"
         alert.informativeText = "Write user@host or user@host:port, or a host name from ~/.ssh/config. "
             + "Add a folder to start there: user@host/var/www. Servers you connected to before are in the list.\n\n"
-            + "SSH keys and the SSH agent are used as in the terminal. "
-            + "A password is asked for only when the server wants one, and it is not stored."
-        let combo = NSComboBox(frame: NSRect(x: 0, y: 0, width: 460, height: 26))
+            + "SFTP uses your SSH keys and the SSH agent as in the terminal. FTPS is FTP with encryption; plain FTP sends "
+            + "the password and the files unencrypted, and without a user name it signs in as a guest. "
+            + "Passwords are asked for when they are needed and are not stored."
+        let kinds = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 84, height: 26))
+        kinds.addItems(withTitles: ["SFTP", "FTPS", "FTP"])
+        kinds.setAccessibilityLabel("Kind of server")
+        let schemes = ["sftp://", "ftps://", "ftp://"]
+        kinds.selectItem(at: schemes.firstIndex { Settings.lastServer.hasPrefix($0) } ?? 0)
+        let combo = NSComboBox(frame: NSRect(x: 90, y: 0, width: 370, height: 26))
+        let box = NSView(frame: NSRect(x: 0, y: 0, width: 460, height: 26))
+        box.addSubview(kinds)
+        box.addSubview(combo)
         combo.addItems(withObjectValues: Settings.servers)
-        combo.stringValue = Settings.lastServer
+        // The kind of the last server is shown in the list, so it is not repeated in the address.
+        combo.stringValue = schemes.first { Settings.lastServer.hasPrefix($0) }
+            .map { String(Settings.lastServer.dropFirst($0.count)) } ?? Settings.lastServer
         combo.completes = true
-        alert.accessoryView = combo
+        alert.accessoryView = box
         alert.window.initialFirstResponder = combo
         alert.addButton(withTitle: "Connect")
         alert.addButton(withTitle: "Cancel")
@@ -900,26 +936,49 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PanelDel
         let choice = alert.runModal()
         let answer = combo.stringValue
         if choice == .alertThirdButtonReturn {
-            Settings.servers.removeAll { $0 == answer.trimmingCharacters(in: .whitespaces) }
-            if Settings.lastServer == answer { Settings.lastServer = Settings.servers.first ?? "" }
+            var address = answer.trimmingCharacters(in: .whitespaces)
+            let kind = schemes[max(kinds.indexOfSelectedItem, 0)]
+            // SFTP servers are saved without a kind.
+            if !schemes.contains(where: address.hasPrefix), kind != "sftp://" { address = kind + address }
+            Settings.servers.removeAll { $0 == address }
+            if Settings.lastServer == address { Settings.lastServer = Settings.servers.first ?? "" }
             return
         }
         guard choice == .alertFirstButtonReturn else { return }
         var text = answer.trimmingCharacters(in: .whitespaces)
-        if text.hasPrefix("sftp://") { text.removeFirst(7) }
+        // A kind written in the address counts more than the one chosen in the list.
+        var scheme = schemes[max(kinds.indexOfSelectedItem, 0)]
+        if let written = schemes.first(where: { text.lowercased().hasPrefix($0) }) {
+            scheme = written
+            text.removeFirst(written.count)
+        }
         let parts = text.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
-        guard let first = parts.first, let host = RemoteHost(spec: String(first)) else {
+        let store: RemoteStore? = parts.first.flatMap { first in
+            scheme == "sftp://" ? RemoteHost(spec: String(first)).map(RemoteStore.sftp)
+                : FTPHost(spec: String(first), secure: scheme == "ftps://").map(RemoteStore.ftp)
+        }
+        guard let store else {
             return Dialogs.error("“\(answer)” is not a server address", "Write it as user@host or user@host:port.")
         }
+        if scheme != "sftp://" { text = scheme + text }
         Settings.lastServer = text
         var folder = parts.count > 1 ? "/" + parts[1] : ""
         let panel = active
-        runTool(title: "Connecting to \(RemoteStore.sftp(host).label)", detail: "Waiting for the server…", clearMarks: false, work: {
-            try SFTP.connect(host)
-            if folder.isEmpty { folder = try SFTP.home(host) }
+        runTool(title: "Connecting to \(store.label)", detail: "Waiting for the server…", clearMarks: false, work: {
+            var home = "/"
+            switch store {
+            case .sftp(let host):
+                try SFTP.connect(host)
+                if folder.isEmpty { home = try SFTP.home(host) }
+            case .ftp(let host):
+                home = try FTP.connect(host)
+            case .plugin:
+                break
+            }
+            if folder.isEmpty { folder = home }
         }, then: {
             Settings.servers = [text] + Settings.servers.filter { $0 != text }
-            panel.navigate(to: RemoteStore.sftp(host).url(folder))
+            panel.navigate(to: store.url(folder))
         })
     }
 
@@ -928,7 +987,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PanelDel
         for panel in [left, right] {
             if case .remote = panel.location { panel.goHome() }
         }
-        runTool(title: "Disconnecting", detail: "", clearMarks: false, work: { SFTP.disconnectAll() })
+        runTool(title: "Disconnecting", detail: "", clearMarks: false, work: {
+            SFTP.disconnectAll()
+            FTP.disconnectAll()
+        })
     }
 
     // MARK: - Plugins
@@ -1138,7 +1200,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PanelDel
             edit(item.url)
         case .archive:
             Dialogs.info("A file inside an archive cannot be edited in place",
-                         "Copy it out with F5, edit it, and pack it again. F3 shows it.")
+                         "Copy it out with F5, edit it, and copy it back in. F3 shows it.")
         case .remote(let host, let path):
             // The file is edited as a temporary copy; every save sends it back to the server.
             let remotePath = SFTP.join(path, item.name)
@@ -1290,7 +1352,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PanelDel
             break
         case .archive(let file, let inner):
             guard Archiver.isWritable(file) else {
-                return Dialogs.info("Deleting is possible only inside .zip archives", "Other archives are opened for reading.")
+                return Dialogs.info("Files cannot be deleted from this archive",
+                                    "This works in zip, jar, tar, tgz, tar.bz2, tar.xz, 7z and cpio. Others, such as rar and iso, can only be read.")
             }
             guard Dialogs.confirm(title: "Delete \(describe(items)) from \(file.lastPathComponent) for good?",
                                   message: names + "\n\nAn archive has no trash. This cannot be undone.",
@@ -1633,6 +1696,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PanelDel
             menuItem.state = Settings.quickSearchLetters ? .on : .off
         case #selector(toggleQuickView):
             menuItem.state = quickView ? .on : .off
+        case #selector(viewFull): menuItem.state = active.viewMode == .full ? .on : .off
+        case #selector(viewBrief): menuItem.state = active.viewMode == .brief ? .on : .off
+        case #selector(viewThumbnails): menuItem.state = active.viewMode == .thumbnails ? .on : .off
         case #selector(toggleTerminalPanel):
             menuItem.state = left.showsTerminal || right.showsTerminal ? .on : .off
         case #selector(sortByName): menuItem.state = active.sort.key == .name ? .on : .off

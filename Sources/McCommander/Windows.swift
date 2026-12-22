@@ -113,7 +113,7 @@ func makeTextView(monospaced: Bool = true) -> (NSScrollView, NSTextView) {
     let text = scroll.documentView as! NSTextView
     text.isEditable = false
     text.isRichText = false
-    text.font = monospaced ? NSFont.monospacedSystemFont(ofSize: 12, weight: .regular) : NSFont.systemFont(ofSize: 13)
+    text.font = monospaced ? Theme.textFont : NSFont.systemFont(ofSize: 13)
     text.textContainerInset = NSSize(width: 6, height: 6)
     text.usesFindBar = true
     text.isIncrementalSearchingEnabled = true
@@ -354,7 +354,7 @@ final class ViewerWindowController: NSWindowController {
             DispatchQueue.main.async {
                 guard let self, pass == self.highlightPass, let storage = self.textView.textStorage else { return }
                 let length = storage.length
-                let bold = NSFont.monospacedSystemFont(ofSize: 12, weight: .bold)
+                let bold = NSFontManager.shared.convert(Theme.textFont, toHaveTrait: .boldFontMask)
                 storage.beginEditing()
                 for token in tokens where token.range.location + token.range.length <= length {
                     storage.addAttribute(.foregroundColor, value: Theme.color(for: token.kind), range: token.range)
@@ -584,7 +584,7 @@ enum ShortcutsWindow {
 
     NAVIGATION
       ↩                  Open folder, archive or file    ⌘↓    Also enters packages such as .app
-      ⌘K                 Connect to an SFTP server (or type sftp://user@host/folder in the path, ⌘L)
+      ⌘K                 Connect to a server (or type sftp://, ftps:// or ftp:// user@host/folder in the path, ⌘L)
       ⌘P                 Plugins: databases, and your own
       ⌫  or  ⌘↑          Parent folder          ⌃\\    Root folder
       ⇥                  Other panel
@@ -612,10 +612,12 @@ enum ShortcutsWindow {
 
     ARCHIVES AND SERVERS
       Archives (zip, tar, tgz, 7z, rar, jar, iso) open like folders: F3 views, F5 copies out.
-      In a zip, F5 also adds files and F8 deletes entries.
+      F5 also adds files and F8 deletes entries, except in rar and iso, which can only be read.
       On a server F3, F4, F5, F6, F7, F8 and ⇧F6 work. F4 sends the file back on every save.
 
     VIEW
+      ⌥⌘1 / ⌥⌘2 / ⌥⌘3    Full list, brief view, thumbnails
+      Right-click titles Choose the columns; drag a title to move it
       ⌃F3 … ⌃F6          Sort by name, extension, date, size
       ⇧⌘.                Show hidden files
       ⌃Q                 Quick view in the other panel
