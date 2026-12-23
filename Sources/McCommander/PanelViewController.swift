@@ -225,7 +225,12 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
             guard let self else { return }
             self.delegate?.panelDidBecomeActive(self)
         }
-        tableView.onToggleMark = { [weak self] in self?.toggleMark(row: $0) }
+        tableView.onPaintMark = { [weak self] in self?.paintMark(row: $0, on: $1) }
+        tableView.onMarkRange = { [weak self] in self?.markRange(to: $0, includingTarget: true) }
+        tableView.isRowMarked = { [weak self] in
+            guard let self, self.items.indices.contains($0) else { return false }
+            return self.marked.contains(self.items[$0].name)
+        }
         tableView.contextMenuProvider = { [weak self] in
             guard let self else { return nil }
             return self.delegate?.panelContextMenu(self)
@@ -236,7 +241,8 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
 
         grid.keyHandler = tableView.keyHandler
         grid.onFocus = tableView.onFocus
-        grid.onToggleMark = tableView.onToggleMark
+        grid.onPaintMark = tableView.onPaintMark
+        grid.onMarkRange = tableView.onMarkRange
         grid.contextMenuProvider = tableView.contextMenuProvider
         grid.onSelectAll = tableView.onSelectAll
         grid.onCopy = tableView.onCopy
@@ -647,6 +653,38 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
         if marked.contains(name) { marked.remove(name) } else { marked.insert(name) }
         refreshRow(row)
         updateStatus()
+    }
+
+    /// Marks or unmarks one row and puts the cursor on it: a step of a drag that marks.
+    func paintMark(row: Int, on: Bool) {
+        guard items.indices.contains(row) else { return }
+        if !items[row].isParent, marked.contains(items[row].name) != on { toggleMark(row: row) }
+        selectRow(row)
+    }
+
+    /// Marks the rows from the cursor to `row` and moves the cursor there. A click marks the row it lands on.
+    /// A key leaves it for the next press, as Shift+arrow does, unless it is the first or last row.
+    func markRange(to row: Int, includingTarget: Bool) {
+        guard !items.isEmpty else { return }
+        let target = min(max(row, 0), items.count - 1)
+        let from = max(tableView.selectedRow, 0)
+        let atEdge = target == 0 || target == items.count - 1
+        for index in min(from, target)...max(from, target)
+        where !items[index].isParent && (index != target || includingTarget || atEdge || from == target) {
+            marked.insert(items[index].name)
+        }
+        marksChanged()
+        selectRow(target)
+    }
+
+    /// Marks or unmarks the files with the same extension as the one under the cursor.
+    func markSameExtension(_ on: Bool) {
+        guard let item = cursorItem, !item.isParent else { return NSSound.beep() }
+        let ext = item.url.pathExtension.lowercased()
+        for other in items where !other.isParent && !other.isBrowsable && other.url.pathExtension.lowercased() == ext {
+            if on { marked.insert(other.name) } else { marked.remove(other.name) }
+        }
+        marksChanged()
     }
 
     func markAll(_ on: Bool) {
@@ -1318,7 +1356,7 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
         }
     }
 
-    private func markAndMove(_ step: Int) {
+    func markAndMove(_ step: Int) {
         let row = tableView.selectedRow
         toggleMark(row: row)
         selectRow(row + step)
@@ -1402,26 +1440,35 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
                 delegate?.panel(self, openInOtherPanel: item.isDirectory ? item.url : tab.url)
                 return true
             }
-            if mods.isEmpty { _ = moveInGrid(right: key == NSLeftArrowFunctionKey ? -1 : 1) }
+            let step = key == NSLeftArrowFunctionKey ? -1 : 1
+            if mods == [.shift], viewMode != .full {
+                markRange(to: grid.neighbour(of: max(tableView.selectedRow, 0), right: step, down: 0), includingTarget: false)
+            } else if mods.isEmpty {
+                _ = moveInGrid(right: step)
+            }
             return true
         case NSInsertFunctionKey, NSHelpFunctionKey:
             markAndMove(1)
             return true
         case NSHomeFunctionKey:
             endQuickSearch()
-            selectRow(0)
+            if mods == [.shift] { markRange(to: 0, includingTarget: false) } else { selectRow(0) }
             return true
         case NSEndFunctionKey:
             endQuickSearch()
-            selectRow(items.count - 1)
+            if mods == [.shift] { markRange(to: items.count - 1, includingTarget: false) } else { selectRow(items.count - 1) }
             return true
         case NSPageUpFunctionKey:
             endQuickSearch()
-            if mods == [.control] { goParent() } else { selectRow(tableView.selectedRow - pageRows()) }
+            if mods == [.control] { goParent() }
+            else if mods == [.shift] { markRange(to: tableView.selectedRow - pageRows(), includingTarget: false) }
+            else { selectRow(tableView.selectedRow - pageRows()) }
             return true
         case NSPageDownFunctionKey:
             endQuickSearch()
-            if mods == [.control] { openCursor(enterPackages: true) } else { selectRow(tableView.selectedRow + pageRows()) }
+            if mods == [.control] { openCursor(enterPackages: true) }
+            else if mods == [.shift] { markRange(to: tableView.selectedRow + pageRows(), includingTarget: false) }
+            else { selectRow(tableView.selectedRow + pageRows()) }
             return true
         default:
             break
@@ -1436,6 +1483,20 @@ final class PanelViewController: NSViewController, NSTableViewDataSource, NSTabl
         }
 
         // The grey plus, minus and star keys of the numeric keypad.
+        if event.modifierFlags.contains(.numericPad), mods.subtracting(.shift) == [.option] {
+            switch scalar {
+            case "+": markSameExtension(true); return true
+            case "-": markSameExtension(false); return true
+            default: break
+            }
+        }
+        if event.modifierFlags.contains(.numericPad), mods.subtracting(.shift) == [.control] {
+            switch scalar {
+            case "+": markAll(true); return true
+            case "-": markAll(false); return true
+            default: break
+            }
+        }
         if event.modifierFlags.contains(.numericPad), mods.subtracting(.shift).isEmpty {
             switch scalar {
             case "+": delegate?.panelRequestsMaskDialog(self, select: true); return true

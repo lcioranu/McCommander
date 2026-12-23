@@ -239,11 +239,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             find.tag = Int(NSTextFinder.Action.showFindInterface.rawValue)
         }
         menu("Mark") { m in
-            add(m, "Mark Group…  (Num +)", #selector(MainWindowController.selectGroup))
-            add(m, "Unmark Group…  (Num −)", #selector(MainWindowController.unselectGroup))
+            add(m, "Mark Group…  (Num +)", #selector(MainWindowController.selectGroup), "=", .command)
+            add(m, "Unmark Group…  (Num −)", #selector(MainWindowController.unselectGroup), "-", .command)
+            add(m, "Mark and Move Down  (Insert)", #selector(MainWindowController.markAndMoveDown))
             add(m, "Mark All", #selector(MainWindowController.markAll))
             add(m, "Unmark All", #selector(MainWindowController.unmarkAll), "a", [.command, .shift])
-            add(m, "Invert Marks  (Num *)", #selector(MainWindowController.invertMarks))
+            add(m, "Invert Marks  (Num *)", #selector(MainWindowController.invertMarks), "a", [.command, .option])
+            add(m, "Mark Files With the Same Extension  (⌥Num +)", #selector(MainWindowController.markSameExtension))
+            add(m, "Unmark Files With the Same Extension  (⌥Num −)", #selector(MainWindowController.unmarkSameExtension))
             m.addItem(.separator())
             add(m, "Compare Folders", #selector(MainWindowController.compareFolders), functionKey(2), .shift)
         }
@@ -266,7 +269,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             add(m, "Edit Path", #selector(MainWindowController.editPath), "l", .command)
             m.addItem(.separator())
             add(m, "Swap Panels", #selector(MainWindowController.swapPanels), "u", .command)
-            add(m, "Other Panel Shows the Same Folder", #selector(MainWindowController.targetEqualsSource), "=", .command)
+            add(m, "Other Panel Shows the Same Folder", #selector(MainWindowController.targetEqualsSource), "=", [.command, .option])
             m.addItem(.separator())
             add(m, "Open Terminal Here", #selector(MainWindowController.openTerminal), "t", [.command, .shift])
             add(m, "Terminal in the Other Panel", #selector(MainWindowController.toggleTerminalPanel), "t", .control)

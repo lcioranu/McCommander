@@ -139,7 +139,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PanelDel
             ("network", "Connect to a server: SFTP or FTP (⌘K)", #selector(connectToServer)),
             ("puzzlepiece.extension", "Plugins: databases and more (⌘P)", #selector(showPlugins)),
             ("arrow.left.arrow.right", "Swap panels (⌘U)", #selector(swapPanels)),
-            ("equal.square", "Match: the other panel shows this panel's folder (⌘=)", #selector(targetEqualsSource)),
+            ("equal.square", "Match: the other panel shows this panel's folder (⌥⌘=)", #selector(targetEqualsSource)),
             ("eye", "Show hidden files (⇧⌘.)", #selector(toggleHidden)),
             ("rectangle.righthalf.inset.filled", "Quick view (⌃Q)", #selector(toggleQuickView)),
             ("list.bullet", "Full view: a list with columns (⌥⌘1)", #selector(viewFull)),
@@ -1540,6 +1540,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PanelDel
     @objc func markAll() { active.markAll(true) }
     @objc func unmarkAll() { active.markAll(false) }
     @objc func invertMarks() { active.invertMarks() }
+    @objc func markAndMoveDown() { active.markAndMove(1) }
+    @objc func markSameExtension() { active.markSameExtension(true) }
+    @objc func unmarkSameExtension() { active.markSameExtension(false) }
 
     @objc func compareFolders() {
         let diff = DirectoryCompare.differences(left: left.items, right: right.items)

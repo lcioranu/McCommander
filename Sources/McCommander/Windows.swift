@@ -594,15 +594,19 @@ enum ShortcutsWindow {
       ⌘T / ⌘W / ⌃⇥       New tab / close tab / next tab
       ⌘L                 Edit the path
       F2  or  ⌘R         Read the folder again
-      ⌘U                 Swap panels            ⌘=    Other panel shows the same folder
+      ⌘U                 Swap panels            ⌥⌘=   Other panel shows the same folder
       = button           Above each panel: show the other panel's folder here
 
     MARKING FILES
       Space              Mark or unmark (and measure a folder)
-      ⇧↓ / ⇧↑  or  Ins   Mark and move on       ⌘-click   Mark with the mouse
-      Num +  /  Num −    Mark / unmark by mask
-      Num *              Invert marks
+      ⇧↓ / ⇧↑  or  Ins   Mark and move on       ⇧Home / ⇧End / ⇧Page   Mark up to there
+      ⌘=  /  ⌘−          Mark / unmark by mask (also the grey + and − of a numeric keypad)
+      ⌥⌘A                Invert marks (also the grey *)
       ⌘A / ⇧⌘A           Mark all / unmark all
+      ⇧-click            Mark from the cursor to the file clicked
+      ⌘-click, ⌘-drag    Mark one file, or every file the mouse passes
+      Right-button drag  Mark every file the mouse passes
+      ⌥ grey + / −       Mark / unmark the files with the same extension
       ⇧F2                Compare the two folders
 
     COMPARE WINDOW

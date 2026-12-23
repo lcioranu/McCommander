@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased]
 
 ### Added
+- Marking several files with the mouse, as in Total Commander: ⇧-click marks from the cursor to the file
+  clicked, ⌘-click marks one file and a drag with ⌘ held marks every file it passes, and a drag with the right
+  button does the same. A right click without a drag still opens the context menu, now when the button is let go.
+- Marking with the keyboard: ⇧Home, ⇧End, ⇧Page Up and ⇧Page Down mark up to there, and ⇧← ⇧→ in the brief
+  and thumbnail views. Mark menu: mark or unmark the files with the same extension as the one under the cursor
+  (⌥ with the grey + and −); ⌃ with the grey + and − marks and unmarks all.
+- Customise › Keyboard Shortcuts warns about overlaps: before a shortcut is taken from another command it asks,
+  it also asks when the key is one the file list or macOS already uses, and a ⚠ marks every overlap in the list.
+  Mark › Mark and Move Down can now be given a shortcut (useful on keyboards without Insert).
+- Keyboards without a numeric keypad: ⌘= marks by mask, ⌘− unmarks by mask and ⌥⌘A inverts the marks.
 - FTP: Connect to Server (⌘K) now also takes FTP and FTPS (FTP with encryption) servers, or type
   `ftp://user@host/folder` in the path line. Copying, viewing, editing, renaming and deleting work as on an
   SFTP server. The password is asked for when it is needed and never stored; a certificate that cannot be
@@ -18,6 +28,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   colours of names, background, marks, cursor and path line, a colour per file type, and the size of thumbnails.
 - Archives: files can be added to and deleted from tar, tgz, tar.bz2, tar.xz, 7z and cpio archives, as
   in zip before. The old archive is replaced only after the new one is complete.
+
+### Changed
+- "Other Panel Shows the Same Folder" moved from ⌘= to ⌥⌘=, so that ⌘= (the + key) can mark by mask.
 
 ### Fixed
 - The downloaded app opens whichever tool unpacks the zip. Unpacked with some tools, such as `unzip` in the

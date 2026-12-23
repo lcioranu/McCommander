@@ -37,7 +37,8 @@ final class FileGridView: NSView, NSDraggingSource {
     var onFocus: (() -> Void)?
     var onSelect: ((Int) -> Void)?
     var onOpen: (() -> Void)?
-    var onToggleMark: ((Int) -> Void)?
+    var onPaintMark: ((Int, Bool) -> Void)?
+    var onMarkRange: ((Int) -> Void)?
     var contextMenuProvider: (() -> NSMenu?)?
     var onCopy: (() -> Void)?
     var onPaste: (() -> Void)?
@@ -226,9 +227,22 @@ final class FileGridView: NSView, NSDraggingSource {
         let point = convert(event.locationInWindow, from: nil)
         pressed = nil
         guard let index = index(at: point) else { return }
-        if event.modifierFlags.contains(.command) { onToggleMark?(index); return }
+        let mods = event.modifierFlags.intersection([.command, .shift, .control, .option])
+        if mods == [.shift] { onMarkRange?(index); return }
+        if mods == [.command] {
+            paintMarks(in: self, with: event, from: index, on: !isMarked(items[index]), rowAt: index(at:), set: onPaintMark)
+            return
+        }
         onSelect?(index)
         if event.clickCount == 2 { onOpen?() } else { pressed = (index, point) }
+    }
+
+    /// A drag with the right button marks the files it passes; a right click alone opens the context menu.
+    override func rightMouseDown(with event: NSEvent) {
+        guard let start = index(at: convert(event.locationInWindow, from: nil)),
+              rightDragLeaves(start, in: self, rowAt: index(at:)) else { return super.rightMouseDown(with: event) }
+        window?.makeFirstResponder(self)
+        paintMarks(in: self, with: event, from: start, on: !isMarked(items[start]), rowAt: index(at:), set: onPaintMark)
     }
 
     override func mouseDragged(with event: NSEvent) {

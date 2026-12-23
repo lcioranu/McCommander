@@ -74,7 +74,7 @@ enum Shortcuts {
             saved[command.id] = now == original[command.id] ? nil : "\(now.mods.rawValue)|\(now.key)"
         }
         if let key, !key.key.isEmpty {
-            for other in commands() where other.id != command.id && self.key(of: other.item) == key { store(other, nil) }
+            for other in commands() where other.id != command.id && same(self.key(of: other.item), key) { store(other, nil) }
         }
         store(command, key)
         overrides = saved
@@ -95,6 +95,83 @@ enum Shortcuts {
 
     static func isChanged(_ command: Command) -> Bool { overrides[command.id] != nil }
 
+    // MARK: Overlaps
+
+    /// The same key written one way: ⌘+ and ⇧⌘= are one press, and so are ⌘A with a capital and ⇧⌘a.
+    /// The pairs are those of the US keyboard.
+    static func canonical(_ key: Key) -> Key {
+        let shifted = Array("~!@#$%^&*()_+{}|:\"<>?"), plain = Array("`1234567890-=[]\\;',./")
+        guard let character = key.key.first else { return key }
+        if let index = shifted.firstIndex(of: character) {
+            return Key(key: String(plain[index]), mods: key.mods.union(.shift))
+        }
+        if character.isLetter, character.isUppercase {
+            return Key(key: key.key.lowercased(), mods: key.mods.union(.shift))
+        }
+        return key
+    }
+
+    static func same(_ a: Key, _ b: Key) -> Bool {
+        !a.key.isEmpty && canonical(a) == canonical(b)
+    }
+
+    /// The other commands that have this shortcut. Two entries of one command, such as F5 and ⌘5, do not count.
+    static func commands(sharing key: Key, with command: Command, in all: [Command]) -> [Command] {
+        all.filter { $0.id != command.id && $0.item.action != command.item.action && same(self.key(of: $0.item), key) }
+    }
+
+    /// What the file list or macOS does with a key that is not in the menus, or nil when the key is free.
+    /// A menu shortcut is tried first, so giving such a key to a command takes it away from the file list.
+    static func fixedUse(of key: Key) -> String? {
+        let key = canonical(key)
+        guard let scalar = key.key.unicodeScalars.first else { return nil }
+        let code = Int(scalar.value), mods = key.mods
+        let up = NSUpArrowFunctionKey, down = NSDownArrowFunctionKey, left = NSLeftArrowFunctionKey, right = NSRightArrowFunctionKey
+        let moves = [up, down, left, right, NSHomeFunctionKey, NSEndFunctionKey, NSPageUpFunctionKey, NSPageDownFunctionKey]
+        switch (code, mods) {
+        case (13, [.command]), (13, [.control]), (3, [.command]), (3, [.control]):
+            return "the file list uses it to put the file name in the command line"
+        case (127, [.command]), (8, [.command]): return "the file list uses it to delete"
+        case (up, [.command]): return "the file list uses it to go to the parent folder"
+        case (down, [.command]): return "the file list uses it to open the folder under the cursor"
+        case (down, [.option]): return "the file list uses it to show the folders visited"
+        case (left, [.option]), (right, [.option]): return "the file list uses it to go back and forward"
+        case (left, [.control]), (right, [.control]): return "the file list uses it to open the folder in the other panel"
+        case (NSPageUpFunctionKey, [.control]): return "the file list uses it to go to the parent folder"
+        case (NSPageDownFunctionKey, [.control]): return "the file list uses it to open the folder under the cursor"
+        case (32, [.command]), (32, [.command, .option]), (32, [.control]): return "macOS uses it for Spotlight or the input language"
+        case (96, [.command]): return "macOS uses it to go to the next window"
+        case (51, [.command, .shift]), (52, [.command, .shift]), (53, [.command, .shift]): return "macOS uses it for screenshots"
+        case (up, [.control]), (down, [.control]): return "macOS uses it for Mission Control"
+        default: break
+        }
+        if moves.contains(code), mods == [.shift] { return "the file list uses it to mark files" }
+        if key.key == "\\", mods == [.control] { return "the file list uses it to go to the top folder" }
+        if key.key == "d", mods == [.control] { return "the file list uses it for the directory hotlist" }
+        if mods.subtracting(.shift) == [.control, .option], code >= 32, code < 0xF700 {
+            return "the file list uses ⌃⌥ with a letter for quick search"
+        }
+        return nil
+    }
+
+    /// Why a command's shortcut overlaps something else, or nil when it does not.
+    static func overlap(of command: Command, in all: [Command]) -> String? {
+        let key = self.key(of: command.item)
+        guard !key.key.isEmpty else { return nil }
+        let others = commands(sharing: key, with: command, in: all)
+        if !others.isEmpty {
+            return "\(describe(key)) is also the shortcut of " + others.map { "“\(title(of: $0))”" }.joined(separator: " and ")
+        }
+        return fixedUse(of: key).map { "\(describe(key)): \($0)" }
+    }
+
+    /// The name of a command without the key hint some titles end with, such as "(Num +)".
+    static func title(of command: Command) -> String {
+        let title = command.item.title
+        guard let hint = title.range(of: "  (") else { return title }
+        return String(title[..<hint.lowerBound])
+    }
+
     static func describe(_ key: Key) -> String {
         guard let scalar = key.key.unicodeScalars.first else { return "" }
         var text = ""
@@ -114,6 +191,11 @@ enum Shortcuts {
         case NSDownArrowFunctionKey: text += "↓"
         case NSLeftArrowFunctionKey: text += "←"
         case NSRightArrowFunctionKey: text += "→"
+        case NSHomeFunctionKey: text += "Home"
+        case NSEndFunctionKey: text += "End"
+        case NSPageUpFunctionKey: text += "Page Up"
+        case NSPageDownFunctionKey: text += "Page Down"
+        case NSDeleteFunctionKey: text += "⌦"
         default: text += key.key.uppercased()
         }
         return text
@@ -218,6 +300,7 @@ final class CustomiseWindowController: NSWindowController, NSTableViewDataSource
         shortcutHint.lineBreakMode = .byTruncatingTail
         shortcutHint.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         shortcutHint.stringValue = "Choose a command, then Change."
+        DispatchQueue.main.async { [weak self] in self?.showOverlaps() }
         shortcutTable.doubleAction = #selector(recordShortcut)
         shortcutTable.target = self
         return pane(shortcutTable, columns: [("menu", "Menu", 110), ("command", "Command", 330), ("shortcut", "Shortcut", 150)],
@@ -247,8 +330,9 @@ final class CustomiseWindowController: NSWindowController, NSTableViewDataSource
             if event.keyCode == 53 {
                 self.stopRecording()
             } else if let key = Shortcuts.key(from: event) {
-                Shortcuts.set(command, to: key)
-                self.stopRecording("“\(command.item.title)” is now \(Shortcuts.describe(key)).")
+                self.stopRecording()
+                // After the key press has been dealt with, so the question does not open inside the event.
+                DispatchQueue.main.async { self.assign(key, to: command) }
             } else {
                 NSSound.beep()
                 self.shortcutHint.stringValue = "Use ⌘, ⌃ or ⌥ with a key, or a function key. Esc cancels."
@@ -257,21 +341,65 @@ final class CustomiseWindowController: NSWindowController, NSTableViewDataSource
         }
     }
 
+    /// Gives a command the shortcut that was pressed, after asking when something else already uses it.
+    private func assign(_ key: Shortcuts.Key, to command: Shortcuts.Command) {
+        let name = Shortcuts.title(of: command), shown = Shortcuts.describe(key)
+        let others = Shortcuts.commands(sharing: key, with: command, in: commands)
+        if !others.isEmpty {
+            let list = others.map { "“\(Shortcuts.title(of: $0))” (\($0.menu))" }.joined(separator: " and ")
+            guard Dialogs.confirm(title: "\(shown) is already the shortcut of \(list)",
+                                  message: "Give it to “\(name)”? \(others.count == 1 ? "The other command" : "The other commands") will have no shortcut.",
+                                  okTitle: "Reassign") else { return stopRecording("\(shown) was left as it is.") }
+        } else if let use = Shortcuts.fixedUse(of: key) {
+            guard Dialogs.confirm(title: "\(shown) is already in use",
+                                  message: "At present \(use). With “\(name)” on this key, that may stop working.",
+                                  okTitle: "Use Anyway") else { return stopRecording("\(shown) was left as it is.") }
+        }
+        Shortcuts.set(command, to: key)
+        stopRecording("“\(name)” is now \(shown).")
+        showOverlaps()
+    }
+
+    /// Says in the hint line what the chosen command overlaps, or how many overlaps there are in all.
+    private func showOverlaps() {
+        guard monitor == nil else { return }
+        if let command = selectedCommand, let overlap = Shortcuts.overlap(of: command, in: commands) {
+            shortcutHint.stringValue = "⚠ " + overlap + "."
+            shortcutHint.textColor = .systemRed
+            return
+        }
+        let count = commands.filter { Shortcuts.overlap(of: $0, in: commands) != nil }.count
+        guard count > 0, shortcutHint.textColor != .systemRed, shortcutHint.stringValue.hasPrefix("Choose") else {
+            if shortcutHint.textColor == .systemRed { stopRecording() }
+            return
+        }
+        shortcutHint.stringValue = "Choose a command, then Change. ⚠ marks \(count) overlapping shortcut\(count == 1 ? "" : "s")."
+    }
+
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        guard notification.object as? NSTableView === shortcutTable else { return }
+        if shortcutHint.textColor == .systemRed { stopRecording() }
+        showOverlaps()
+    }
+
     @objc private func removeShortcut() {
         guard let command = selectedCommand else { return }
         Shortcuts.set(command, to: nil)
         stopRecording()
+        showOverlaps()
     }
 
     @objc private func resetShortcut() {
         guard let command = selectedCommand else { return }
         Shortcuts.reset(command)
         stopRecording()
+        showOverlaps()
     }
 
     @objc private func resetAllShortcuts() {
         Shortcuts.resetAll()
         stopRecording()
+        showOverlaps()
     }
 
     func windowWillClose(_ notification: Notification) { stopRecording() }
@@ -358,8 +486,10 @@ final class CustomiseWindowController: NSWindowController, NSTableViewDataSource
                 cell.textField?.stringValue = command.item.title
                 cell.textField?.textColor = Theme.text
             default:
-                cell.textField?.stringValue = Shortcuts.describe(Shortcuts.key(of: command.item))
-                cell.textField?.textColor = Shortcuts.isChanged(command) ? .systemBlue : Theme.text
+                let overlap = Shortcuts.overlap(of: command, in: commands)
+                cell.textField?.stringValue = Shortcuts.describe(Shortcuts.key(of: command.item)) + (overlap == nil ? "" : "  ⚠")
+                cell.textField?.textColor = overlap != nil ? .systemRed : Shortcuts.isChanged(command) ? .systemBlue : Theme.text
+                cell.toolTip = overlap
             }
             return cell
         }
