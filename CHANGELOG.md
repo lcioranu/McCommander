@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-23
+
 ### Added
 - Marking several files with the mouse, as in Total Commander: ⇧-click marks from the cursor to the file
   clicked, ⌘-click marks one file and a drag with ⌘ held marks every file it passes, and a drag with the right
