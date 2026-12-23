@@ -65,6 +65,12 @@ final class FileTableView: NSTableView {
     }
 
     override func selectAll(_ sender: Any?) { onSelectAll?() }
+
+    /// A table that selects one row at a time switches Select All off. Here it marks all files, so it stays on.
+    override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+        item.action == #selector(selectAll(_:)) || super.validateUserInterfaceItem(item)
+    }
+
     @objc func copy(_ sender: Any?) { onCopy?() }
     @objc func paste(_ sender: Any?) { onPaste?() }
 }
