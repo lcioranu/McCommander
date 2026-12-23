@@ -1166,10 +1166,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PanelDel
         WindowKeeper.show(controller)
     }
 
+    /// False when files on the disk of `url` cannot be moved to the Trash.
+    private static func hasTrash(for url: URL) -> Bool {
+        (try? FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: url, create: false)) != nil
+    }
+
     private func report(_ failures: [FileOperation.Failure]) {
         guard !failures.isEmpty else { return }
-        var lines = failures.prefix(12).map { "\($0.path)\n    \($0.message)" }
-        if failures.count > 12 { lines.append("… and \(failures.count - 12) more") }
+        var lines = failures.prefix(5).map { "\($0.path)\n    \($0.message)" }
+        if failures.count > 5 { lines.append("… and \(failures.count - 5) more") }
         Dialogs.error(failures.count == 1 ? "One item was not processed" : "\(failures.count) items were not processed",
                       lines.joined(separator: "\n"))
     }
@@ -1370,6 +1375,20 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, PanelDel
             return runTool(title: "Deleting \(describe(items))", detail: host.label, work: {
                 try host.delete(targets)
             })
+        }
+        // A disk without a Trash (many external and network disks): say so before, not once per file after.
+        let disk = try? items[0].url.resourceValues(forKeys: [.volumeNameKey, .volumeIsReadOnlyKey])
+        let volume = disk?.volumeName ?? "This disk"
+        if disk?.volumeIsReadOnly == true {
+            return Dialogs.info("“\(volume)” can only be read",
+                                "Nothing can be deleted or changed on it. A disk in Windows (NTFS) format is read-only on a Mac unless extra software is installed.")
+        }
+        if !permanently, !Self.hasTrash(for: items[0].url) {
+            guard Dialogs.confirm(title: "“\(volume)” has no Trash. Delete \(describe(items)) for good?",
+                                  message: names + "\n\nThe files cannot go to the Trash, so they would be deleted at once. This cannot be undone.",
+                                  okTitle: "Delete", destructive: true) else { return }
+            let operation = FileOperation(kind: .delete, sources: items.map(\.url))
+            return run(operation, title: "Deleting \(describe(items))")
         }
         let confirmed = permanently
             ? Dialogs.confirm(title: "Delete \(describe(items)) for good?",

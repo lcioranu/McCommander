@@ -33,6 +33,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - "Other Panel Shows the Same Folder" moved from ⌘= to ⌥⌘=, so that ⌘= (the + key) can mark by mask.
 
 ### Fixed
+- Move to Trash on a disk without a Trash no longer fails once per file: it asks whether to delete for good.
+  On a read-only disk, such as one in Windows (NTFS) format, it says so at once.
 - The downloaded app opens whichever tool unpacks the zip. Unpacked with some tools, such as `unzip` in the
   terminal, 0.1.2 had a broken signature.
 
