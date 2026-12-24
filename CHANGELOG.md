@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-24
+
 ### Fixed
 - Move to Trash failed on Google Drive and other cloud drives with "you don't have permission to access it".
   The file now goes to the drive's own trash.
