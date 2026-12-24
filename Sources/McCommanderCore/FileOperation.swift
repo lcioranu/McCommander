@@ -95,7 +95,7 @@ public final class FileOperation {
             report()
             do {
                 if kind == .trash {
-                    try fm.trashItem(at: source, resultingItemURL: nil)
+                    try Self.moveToTrash(source)
                 } else {
                     try fm.removeItem(at: source)
                 }
@@ -103,6 +103,32 @@ public final class FileOperation {
                 fail(source.path, error.localizedDescription)
             }
             progress.itemsDone += 1
+        }
+    }
+
+    /// Moves a file to the Trash of its disk.
+    ///
+    /// For files of a cloud drive (Google Drive, OneDrive and others under ~/Library/CloudStorage) macOS can refuse
+    /// the usual way with "you don't have permission", although the app may change those files. Such a drive has
+    /// a Trash folder of its own, and moving the file there is what puts it in the drive's trash.
+    public static func moveToTrash(_ source: URL) throws {
+        let fm = FileManager.default
+        do {
+            try fm.trashItem(at: source, resultingItemURL: nil)
+        } catch let refused as CocoaError where refused.code == .fileWriteNoPermission || refused.code == .fileReadNoPermission {
+            guard let bin = try? fm.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: source, create: false),
+                  bin.standardizedFileURL != fm.homeDirectoryForCurrentUser.appendingPathComponent(".Trash").standardizedFileURL
+            else { throw refused }
+            var target = bin.appendingPathComponent(source.lastPathComponent)
+            if fm.fileExists(atPath: target.path) {
+                // As Finder does: the time is added to the name when the Trash already has one like it.
+                let stamp = DateFormatter()
+                stamp.dateFormat = "HH.mm.ss"
+                let base = source.deletingPathExtension().lastPathComponent, ext = source.pathExtension
+                let name = "\(base) \(stamp.string(from: Date()))" + (ext.isEmpty ? "" : "." + ext)
+                target = bin.appendingPathComponent(name)
+            }
+            do { try fm.moveItem(at: source, to: target) } catch { throw refused }
         }
     }
 
